@@ -5,6 +5,7 @@ import { diffLines, splitLines, withContext } from "./diff.js";
 import { btn, h, icon } from "./dom.js";
 import { getBool, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
+import { highlight, langOf } from "./highlight.js";
 import { type Ctx, diffBlock, diffCounts, fileLink, numberedBlock, statusIcon, str, textBlock, thumbs } from "./widgets.js";
 
 export type ToolItem = Extract<ChatItem, { kind: "tool" }>;
@@ -98,7 +99,7 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
       const text = textContent(it.content);
       if (text && it.status !== "failed") {
         const lines = text.replace(/\n+$/, "").split("\n");
-        card.append(h("div", "peek", h("pre", "", lines.slice(0, 18).join("\n") + (lines.length > 18 ? `\n… ${lines.length - 18} more lines` : ""))));
+        card.append(h("div", "peek", h("pre", "", highlight(lines.slice(0, 18).join("\n"), langOf(path ?? "")), lines.length > 18 ? `\n… ${lines.length - 18} more lines` : "")));
       }
       const fb = failedBody();
       if (fb) card.append(fb);
@@ -117,14 +118,14 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
         const lines = splitLines(content);
         head.append(h("span", "verb", running ? "Writing" : "Wrote"), path ? fileLink(ctx, path) : meta(it.title));
         if (lines.length) head.append(meta(plural(lines.length, "line")));
-        if (lines.length) body = numberedBlock(ctx, it.key, "preview", lines, 6);
+        if (lines.length) body = numberedBlock(ctx, it.key, "preview", lines, 6, langOf(path ?? ""));
       } else {
         head.append(h("span", "verb", running ? "Editing" : "Edited"), path ? fileLink(ctx, path) : meta(it.title));
         if (diff) {
           const rows = withContext(diffLines(splitLines(diff.oldText), splitLines(diff.newText)));
           const { added, removed } = diffCounts(rows);
           head.append(h("span", "counts", h("span", "add-c", `+${added}`), h("span", "del-c", `−${removed}`)));
-          body = rows.length ? diffBlock(ctx, it.key, "diff", rows, 24) : h("div", "meta pad", "No changes");
+          body = rows.length ? diffBlock(ctx, it.key, "diff", rows, 24, langOf(path ?? diff.path)) : h("div", "meta pad", "No changes");
         } else body = contentBody(ctx, it);
       }
       head.append(h("span", "spacer"));
@@ -142,7 +143,7 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
     case "bash": {
       const command = str(it.rawInput.command) ?? it.title;
       const box = h("div", "tool-box bash-box");
-      box.append(h("div", "box-head bash-cmd", statusIcon(it.status, "terminal"), h("span", "cmd", command)));
+      box.append(h("div", "box-head bash-cmd", statusIcon(it.status, "terminal"), h("span", "cmd", highlight(command, "sh"))));
       const out = textContent(it.content);
       if (out) box.append(textBlock(ctx, it.key, "out", out, 8, true, it.status === "failed" ? "err" : ""));
       const imgs = images(it.content);

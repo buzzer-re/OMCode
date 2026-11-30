@@ -10,7 +10,11 @@ VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **seconda
   check images across folders, Enter opens the focused folder or attaches the focused image).
 - Plan mode (`Alt+Shift+P`, `/plan`): the plan opens in the Markdown preview with Approve / Refine.
 - `/` completes omc's commands, `@` completes files; **Add Selection to Chat** and **Add File to Chat** in the editor and
-  explorer menus.
+  explorer menus. Attachments reach omc wrapped with their source (`<attachment source="src/a.c:10-20">` + a fenced block).
+- `Ctrl+.` (`Cmd+.` on macOS) in the editor jumps to the chat composer, taking the selection along as an attachment;
+  `Ctrl+.` in the chat jumps back to the editor. In the editor this takes over VS Code's Quick Fix shortcut (Quick Fix
+  stays on the light bulb; rebind either in Keyboard Shortcuts if you prefer). The `{o}` button in the editor toolbar
+  opens the chat too.
 - **Open in omc TUI** hands the session to the real TUI in a terminal for what ACP does not expose
   (`/tree`, `/branch`, `/hub`, `/settings`, `/login`, `/goal`, `/loop`, `/btw`, `/context`, `/jobs`, …); closing the
   terminal or **Reopen here** brings it back.

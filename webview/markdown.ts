@@ -2,6 +2,7 @@
 // Robust to partial (streaming) input: unclosed fences render as code, unclosed emphasis renders literally.
 
 import type { WebviewMessage } from "../src/shared/protocol.js";
+import { highlight, langOf } from "./highlight.js";
 
 export interface MarkdownHooks {
   post(msg: WebviewMessage): void;
@@ -664,7 +665,7 @@ export function codeBlock(code: string, lang: string, hooks: MarkdownHooks): HTM
   head.append(label, copy);
   const pre = document.createElement("pre");
   const codeEl = document.createElement("code");
-  codeEl.textContent = code;
+  codeEl.append(highlight(code, langOf(lang)));
   pre.appendChild(codeEl);
   wrap.append(head, pre);
   return wrap;

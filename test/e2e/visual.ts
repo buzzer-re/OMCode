@@ -119,4 +119,18 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   await picked;
   await pause(300);
   await shot("10c-attached");
+
+  // Ctrl+. in the editor with a selection: chat gets focus and the selection as an attachment; Ctrl+. again: back
+  const calc = await vscode.window.showTextDocument(vscode.Uri.file(path.join(work, "calc.c")));
+  calc.selection = new vscode.Selection(0, 0, 2, 0);
+  await pause(300);
+  execFileSync("xdotool", ["key", "ctrl+period"]);
+  await pause(800);
+  await shot("11-ctrl-dot-chat");
+  execFileSync("xdotool", ["key", "ctrl+period"]);
+  await pause(500);
+  execFileSync("xdotool", ["type", "ZZ"]);
+  await pause(300);
+  console.log(`[visual] ctrl+. back to editor: ${calc.document.getText().includes("ZZ") ? "ok" : "FOCUS NOT IN EDITOR"}`);
+  await vscode.commands.executeCommand("workbench.action.files.revert");
 }

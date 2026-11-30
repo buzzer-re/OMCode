@@ -417,5 +417,19 @@ window.addEventListener("message", (e: MessageEvent<unknown>) => {
 
 window.addEventListener("error", (e) => post({ type: "error", message: `${e.message} (${e.filename}:${e.lineno})` }));
 
+// Ctrl+. (Cmd+. on macOS) goes back to the editor; the same key in the editor comes here (package.json keybinding).
+// Handled in the webview because a focused webview does not reliably reach the workbench's when-clauses.
+const isMac = navigator.platform.toLowerCase().includes("mac");
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key !== "." || e.altKey || e.shiftKey || !(isMac ? e.metaKey : e.ctrlKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    post({ type: "command", command: "workbench.action.focusActiveEditorGroup" });
+  },
+  true,
+);
+
 post({ type: "ready" });
 composer.focus();

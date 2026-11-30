@@ -2,6 +2,7 @@
 
 import { type DiffRow } from "./diff.js";
 import { btn, clickable, h, icon } from "./dom.js";
+import { ansi, hasAnsi, highlight, highlightLines } from "./highlight.js";
 import { getBool, getStr, hasUi, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
 
@@ -41,35 +42,40 @@ function toggleRow(ctx: Ctx, itemKey: string, field: string, label: string, expa
   return row;
 }
 
-/** Monospace text output collapsed to `max` lines (head, or tail when `tail`) with a Show all toggle. */
+/** Monospace text output collapsed to `max` lines (head, or tail when `tail`) with a Show all toggle; ANSI colors render. */
 export function textBlock(ctx: Ctx, itemKey: string, field: string, text: string, max = 12, tail = false, cls = ""): HTMLElement {
   const wrap = h("div", `text-block ${cls}`.trim());
   const lines = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
   const expanded = getBool(uk(itemKey, field));
   const hidden = lines.length - max;
+  const out = (shown: string[]): HTMLElement => {
+    const t = shown.join("\n");
+    return h("pre", "out", hasAnsi(t) ? ansi(t) : t);
+  };
   if (hidden <= 0 || expanded) {
-    wrap.append(h("pre", "out", lines.join("\n")));
+    wrap.append(out(lines));
     if (hidden > 0) wrap.append(toggleRow(ctx, itemKey, field, "", true));
     return wrap;
   }
   if (tail) {
     wrap.append(toggleRow(ctx, itemKey, field, `… (${hidden} earlier lines)`, false));
-    wrap.append(h("pre", "out", lines.slice(-max).join("\n")));
+    wrap.append(out(lines.slice(-max)));
   } else {
-    wrap.append(h("pre", "out", lines.slice(0, max).join("\n")));
+    wrap.append(out(lines.slice(0, max)));
     wrap.append(toggleRow(ctx, itemKey, field, `… (${hidden} more lines)`, false));
   }
   return wrap;
 }
 
-/** Numbered code preview (write tool), `max` lines unless expanded. */
-export function numberedBlock(ctx: Ctx, itemKey: string, field: string, lines: string[], max: number): HTMLElement {
+/** Numbered, syntax-colored code preview (write tool), `max` lines unless expanded. */
+export function numberedBlock(ctx: Ctx, itemKey: string, field: string, lines: string[], max: number, lang = ""): HTMLElement {
   const wrap = h("div", "numbered");
   const expanded = getBool(uk(itemKey, field));
   const shown = expanded ? lines : lines.slice(0, max);
   const width = String(lines.length).length;
   const body = h("div", "rows");
-  shown.forEach((l, i) => body.append(h("div", "row", h("span", "ln", String(i + 1).padStart(width)), h("span", "code", l || " "))));
+  const colored = highlightLines(shown.map((l) => l.replace(/\r?\n$/, "")), lang);
+  shown.forEach((l, i) => body.append(h("div", "row", h("span", "ln", String(i + 1).padStart(width)), h("span", "code", l.trim() ? colored[i] : " "))));
   wrap.append(body);
   if (lines.length > max) wrap.append(toggleRow(ctx, itemKey, field, expanded ? "" : `… (${lines.length - max} more lines)`, expanded));
   return wrap;
@@ -88,21 +94,22 @@ export function diffCounts(rows: DiffEntry[]): { added: number; removed: number 
   return { added, removed };
 }
 
-export function diffRowEl(r: DiffEntry): HTMLElement {
+/** One diff row; `lang` colors the code (each row on its own, so a comment spanning rows is not tracked). */
+export function diffRowEl(r: DiffEntry, lang = ""): HTMLElement {
   if ("gap" in r) return h("div", "drow gap", h("span", "ln", ""), h("span", "sign", ""), h("span", "code", `⋯ ${r.gap} unchanged line${r.gap === 1 ? "" : "s"}`));
   const cls = r.t === 1 ? "add" : r.t === -1 ? "del" : "ctx";
   const sign = r.t === 1 ? "+" : r.t === -1 ? "-" : " ";
   const no = r.t === -1 ? r.a : r.b;
-  return h("div", `drow ${cls}`, h("span", "ln", String(no)), h("span", "sign", sign), h("span", "code", r.text || " "));
+  return h("div", `drow ${cls}`, h("span", "ln", String(no)), h("span", "sign", sign), h("span", "code", r.text ? highlight(r.text, lang) : " "));
 }
 
 /** Diff rows limited to `limit` unless expanded. */
-export function diffBlock(ctx: Ctx, itemKey: string, field: string, rows: DiffEntry[], limit = 40): HTMLElement {
+export function diffBlock(ctx: Ctx, itemKey: string, field: string, rows: DiffEntry[], limit = 40, lang = ""): HTMLElement {
   const wrap = h("div", "diff");
   const expanded = getBool(uk(itemKey, field));
   const shown = expanded ? rows : rows.slice(0, limit);
   const body = h("div", "rows");
-  for (const r of shown) body.append(diffRowEl(r));
+  for (const r of shown) body.append(diffRowEl(r, lang));
   wrap.append(body);
   if (rows.length > limit) wrap.append(toggleRow(ctx, itemKey, field, expanded ? "" : `… (${rows.length - limit} more rows)`, expanded));
   return wrap;

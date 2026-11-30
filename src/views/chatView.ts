@@ -7,6 +7,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   static readonly viewId = "omcode.chat";
   private view?: vscode.WebviewView;
   private ready = false;
+  private readonly early: HostMessage[] = [];
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -32,6 +33,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       if (m.type === "ready") {
         this.ready = true;
         this.onReady();
+        for (const p of this.early.splice(0)) void view.webview.postMessage(p);
         return;
       }
       this.onMessage(m);
@@ -44,11 +46,20 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
   post(m: HostMessage): void {
     if (this.view && this.ready) void this.view.webview.postMessage(m);
+    // composer actions sent while the view is still loading (first Ctrl+. with a selection) wait for it; transcript
+    // state does not need to, the view gets a full reset when ready
+    else if (m.type === "addAttachment" || m.type === "insertText" || m.type === "focusComposer") this.early.push(m);
   }
 
   async reveal(): Promise<void> {
     if (this.view) this.view.show(true);
     else await vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`);
+  }
+
+  /** Moves keyboard focus into the chat's composer (opening the view if needed). */
+  async focus(): Promise<void> {
+    await vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`);
+    this.post({ type: "focusComposer" });
   }
 
   private html(webview: vscode.Webview): string {

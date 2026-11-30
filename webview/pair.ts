@@ -3,6 +3,7 @@
 
 import type { ChatItem, HunkView, ProposalDecision, ReviewDecision } from "../src/shared/protocol.js";
 import { btn, clickable, h, icon } from "./dom.js";
+import { langOf } from "./highlight.js";
 import { codeBlock, renderMarkdown } from "./markdown.js";
 import { clearUi, getBool, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
@@ -24,9 +25,9 @@ function hunkLabel(hk: HunkView): string {
   return `-${hk.oldStart + 1},${hk.oldLines.length} +${hk.newStart + 1},${hk.newLines.length}`;
 }
 
-function rowsEl(rows: DiffEntry[]): HTMLElement {
+function rowsEl(rows: DiffEntry[], lang: string): HTMLElement {
   const body = h("div", "rows");
-  for (const r of rows) body.append(diffRowEl(r));
+  for (const r of rows) body.append(diffRowEl(r, lang));
   return h("div", "diff", body);
 }
 
@@ -40,6 +41,7 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
   const pending = it.state === "pending";
   const card = h("div", `item card review${pending ? " blocking" : " done"}`);
   const sendDecision = (decision: ReviewDecision): void => post({ type: "review", reviewId: it.reviewId, decision });
+  const lang = langOf(it.path);
 
   const head = h("div", "card-head", h("span", "card-ic", icon("pencil")), h("span", "card-title", it.created ? "New file" : "Review"), fileLink(ctx, it.path, undefined, it.relPath));
   head.append(h("span", "spacer"));
@@ -67,7 +69,7 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
     );
     card.append(summary);
     if (it.comment) card.append(h("div", "feedback", h("span", "meta", "You: "), it.comment));
-    if (show) for (const hk of it.hunks) card.append(h("div", `hunk hunk-${hk.state}`, h("div", "hunk-head", h("span", "", `Hunk ${hk.id}`), h("span", "meta", hunkLabel(hk)), counts(hk)), rowsEl(hunkRows(hk))));
+    if (show) for (const hk of it.hunks) card.append(h("div", `hunk hunk-${hk.state}`, h("div", "hunk-head", h("span", "", `Hunk ${hk.id}`), h("span", "meta", hunkLabel(hk)), counts(hk)), rowsEl(hunkRows(hk), lang)));
     return card;
   }
 
@@ -77,7 +79,7 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
     const body = h("div", "rows");
     it.hunks.forEach((hk) => {
       body.append(h("div", "drow hunk-sep", h("span", "ln", ""), h("span", "sign", ""), h("span", "code", `@@ ${hunkLabel(hk)} @@`)));
-      for (const r of hunkRows(hk)) body.append(diffRowEl(r));
+      for (const r of hunkRows(hk)) body.append(diffRowEl(r, lang));
     });
     block.append(body);
     card.append(block);
@@ -122,11 +124,11 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
     });
     box.append(hhead);
     if (hk.auto) {
-      if (open) box.append(h("div", "meta", "Covered by an approved proposal."), rowsEl(hunkRows(hk)));
+      if (open) box.append(h("div", "meta", "Covered by an approved proposal."), rowsEl(hunkRows(hk), lang));
       card.append(box);
       continue;
     }
-    if (open) box.append(rowsEl(hunkRows(hk)));
+    if (open) box.append(rowsEl(hunkRows(hk), lang));
     const cKey = uk(it.key, `hc${hk.id}`);
     const input = draftInput(cKey, hk.comment, "Comment (sent with Reject)");
     box.append(

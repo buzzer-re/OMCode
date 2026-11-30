@@ -70,7 +70,9 @@ export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
     c,
     status,
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, view, { webviewOptions: { retainContextWhenHidden: true } }),
-    cmd("omcode.focusChat", () => view.reveal()),
+    cmd("omcode.focusChat", () => view.focus()),
+    // Ctrl+. from the editor: the selection (if any) goes along as an attachment
+    cmd("omcode.chatFromEditor", () => (vscode.window.activeTextEditor?.selection.isEmpty === false ? c.addSelection() : view.focus())),
     cmd("omcode.newSession", () => c.newSession()),
     cmd("omcode.sessions", () => c.pickSession()),
     cmd("omcode.openInTui", () => c.openInTui()),

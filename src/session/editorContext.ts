@@ -62,3 +62,16 @@ export function describeEditor(ed: vscode.TextEditor | undefined, cwd: string | 
     language: doc.languageId,
   };
 }
+
+/**
+ * Attached file/selection text as the model sees it. omc inlines a resource block's text bare, so the source
+ * (`src/a.c:10-20`) and a code fence go around it; the fence is longer than any backtick run inside.
+ */
+export function wrapAttachment(label: string, text: string): string {
+  const runs = text.match(/`{3,}/g) ?? [];
+  const fence = "`".repeat(Math.max(3, ...runs.map((r) => r.length + 1)));
+  const file = label.replace(/:\d+(-\d+)?$/, "");
+  const lang = file.includes(".") ? file.slice(file.lastIndexOf(".") + 1) : "";
+  const body = text.endsWith("\n") ? text : `${text}\n`;
+  return `<attachment source="${label.replace(/"/g, "&quot;")}">\n${fence}${lang}\n${body}${fence}\n</attachment>`;
+}

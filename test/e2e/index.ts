@@ -193,6 +193,8 @@ export async function run(): Promise<void> {
       );
       await until("typed", () => doc.getText() === "int a;\nint one(void)\n{\n    return 1;\n}\nint b;\n");
       assert.equal(read("s.c"), "int a;\nint b;\n", "nothing written while proposing");
+      // the card follows the buffer on the stage's change event, a tick after the text lands
+      await until("card caught up", () => c.model.items.some((i) => i.kind === "proposal" && i.state === "pending" && i.typed === 4));
       const card = c.model.items.find((i) => i.kind === "proposal" && i.state === "pending");
       assert.ok(card?.kind === "proposal" && card.live && card.line === 2 && card.typed === 4 && card.total === 4, JSON.stringify(card));
       await vscode.commands.executeCommand("omcode.pair.primary");

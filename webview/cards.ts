@@ -2,6 +2,7 @@
 
 import type { ChatItem, FormField } from "../src/shared/protocol.js";
 import { btn, h, icon } from "./dom.js";
+import { highlight } from "./highlight.js";
 import { renderMarkdown } from "./markdown.js";
 import { renderProposal, renderReview } from "./pair.js";
 import { renderTool } from "./tools.js";
@@ -117,7 +118,7 @@ function renderPermission(it: Of<"permission">): HTMLElement {
   const card = h("div", `item card permission${pending ? " blocking" : " done"}`);
   card.append(h("div", "card-head", h("span", "card-ic", icon(it.command ? "terminal" : "tool")), h("span", "card-title", it.pair ? "Run this command?" : "Allow tool?")));
   if (it.title) card.append(h("div", "card-sub", it.title));
-  if (it.command) card.append(h("pre", "cmd-block", h("span", "prompt", "$ "), it.command));
+  if (it.command) card.append(h("pre", "cmd-block", h("span", "prompt", "$ "), highlight(it.command, "sh")));
   if (pending) {
     const actions = h("div", "card-actions");
     for (const o of it.options) {

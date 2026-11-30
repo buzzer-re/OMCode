@@ -199,6 +199,11 @@
         "category": "OMCode"
       },
       {
+        "command": "omcode.chatFromEditor",
+        "title": "Go to Chat (with Selection)",
+        "category": "OMCode"
+      },
+      {
         "command": "omcode.addFile",
         "title": "Add File to Chat",
         "category": "OMCode"
@@ -503,6 +508,12 @@
         "command": "omcode.focusChat",
         "key": "ctrl+alt+i",
         "mac": "cmd+alt+i"
+      },
+      {
+        "command": "omcode.chatFromEditor",
+        "key": "ctrl+.",
+        "mac": "cmd+.",
+        "when": "editorTextFocus"
       },
       {
         "command": "omcode.pair.primary",

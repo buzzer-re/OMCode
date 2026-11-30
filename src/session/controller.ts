@@ -23,7 +23,7 @@ import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
 import { pickImages } from "../imagePicker";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
-import { describeEditor, formatEditorContext } from "./editorContext";
+import { describeEditor, formatEditorContext, wrapAttachment } from "./editorContext";
 import { PairMcpServer } from "../pair/mcpServer";
 import { LineComments } from "../pair/comments";
 import { ProposalManager } from "../pair/proposalManager";
@@ -577,7 +577,7 @@ export class Controller implements vscode.Disposable {
       if (a.kind === "image") {
         blocks.push({ type: "image", data: a.data, mimeType: a.mimeType });
         images.push({ data: a.data, mimeType: a.mimeType, name: a.name });
-      } else blocks.push({ type: "resource", resource: { uri: a.uri, text: a.text, mimeType: "text/plain" } });
+      } else blocks.push({ type: "resource", resource: { uri: a.uri, text: wrapAttachment(a.label, a.text), mimeType: "text/plain" } });
     }
     if (settings(this.folder).editorContext) blocks.push({ type: "text", text: this.editorContext() });
     return { blocks, images };
@@ -1008,7 +1008,7 @@ export class Controller implements vscode.Disposable {
     const l1 = sel.start.line + 1;
     const l2 = sel.end.character === 0 && sel.end.line > sel.start.line ? sel.end.line : sel.end.line + 1;
     const rel = vscode.workspace.asRelativePath(ed.document.uri, false);
-    await this.view?.reveal();
+    await this.view?.focus();
     this.view?.post({
       type: "addAttachment",
       attachment: { kind: "resource", uri: `${ed.document.uri.toString()}#L${l1}-L${l2}`, text: ed.document.getText(sel), label: `${rel}:${l1}-${l2}` },
