@@ -19,6 +19,8 @@ export function settings(folder?: string) {
     confirmShellCommands: c.get<boolean>("confirmShellCommands", false),
     pairLevel: (["off", "simple", "medium", "high"].includes(level) ? level : "off") as PairLevel,
     trace: c.get<boolean>("trace", false),
+    typingSpeed: Math.max(0, c.get<number>("pairProgramming.typingSpeed", 4)),
+    dimFile: c.get<boolean>("pairProgramming.dimFile", true),
   };
 }
 

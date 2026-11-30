@@ -1,7 +1,8 @@
-// Pair Programming reviews: every file omc wants to write waits here for the user's decision. The proposed
-// file opens by itself at the changed lines (added lines highlighted, removed lines marked, CodeLens actions
-// on every hunk), like watching someone type; the same review is a card in the chat. Nothing touches the
-// real file or its editor buffer until the user decides.
+// Pair Programming reviews: every file omc wants to write waits here for the user's decision. The change is typed
+// into the real file's editor buffer at the changed lines (removed lines struck through, added lines appearing one
+// by one), with CodeLens actions on every hunk and inline comment threads; the same review is a card in the chat.
+// The buffer is reverted when the user decides; only the editor bridge writes to disk. When the buffer cannot be
+// used, a read-only proposed copy opens instead.
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { SnapshotStore } from "../bridge/snapshots";
@@ -9,7 +10,9 @@ import { SNAPSHOT_SCHEME } from "../bridge/snapshots";
 import type { ChatModel } from "../session/model";
 import type { ChatItem, HunkView, PairLevel, ReviewDecision } from "../shared/protocol";
 import { applyHunks, diffHunks, splitLines, type Hunk } from "./diff";
+import type { LineComments } from "./comments";
 import type { ProposalStore } from "./proposals";
+import { InlineStage, type AutosaveGuard, type StageBlock, type StageOptions } from "./stage";
 
 export type ReviewOutcome = { write: string | null; reply: "ok" | { reject: string } };
 
@@ -34,6 +37,9 @@ interface Review {
   newUri: vscode.Uri;
   resolve: (o: ReviewOutcome) => void;
   done: boolean;
+  /** typed into the real buffer; undefined: shown in the read-only proposed copy */
+  stage?: InlineStage;
+  blocks: Map<number, StageBlock>;
 }
 
 export interface ReviewInfo {
@@ -85,6 +91,9 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
     private readonly host: ReviewHost,
     private readonly snapshots: SnapshotStore,
     private readonly proposals: ProposalStore,
+    private readonly guard: AutosaveGuard,
+    private readonly stageOptions: () => StageOptions,
+    private readonly comments: () => LineComments,
   ) {
     this.subs.push(vscode.window.onDidChangeVisibleTextEditors(() => this.decorate()));
   }
@@ -93,6 +102,18 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
     this.lensChanged.dispose();
     for (const s of this.subs) s.dispose();
     for (const d of [this.decoPending, this.decoApproved, this.decoRejected, this.decoRemoved]) d.dispose();
+  }
+
+  /** The review's staged buffer, when it is typed into the real file. */
+  get stage(): InlineStage | undefined {
+    return this.current && !this.current.done ? this.current.stage : undefined;
+  }
+
+  /** Ctrl+Enter: approve a whole-file review, submit a hunk review. */
+  async primary(): Promise<void> {
+    const r = this.current;
+    if (!r || r.done) return;
+    await this.decide(r.id, { op: r.granularity === "file" ? "approveAll" : "submit" });
   }
 
   get active(): boolean {
@@ -138,6 +159,7 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
       subtitle: level === "high" ? "Not covered by an approved proposal" : undefined,
       state: "pending",
       comment: "",
+      inline: false,
     };
     this.host.model.closeAssistant();
     this.host.model.upsert(item);
@@ -155,11 +177,40 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
       newUri: this.snapshots.put("proposed", file, newText, id),
       resolve,
       done: false,
+      blocks: new Map(),
     };
     this.current = r;
     void vscode.commands.executeCommand("setContext", "omcode.reviewActive", true);
     this.lensChanged.fire();
-    await this.openPreview(r);
+    try {
+      r.stage = await InlineStage.open(
+        vscode.Uri.file(file),
+        () =>
+          hunks.map((h) => {
+            const b: StageBlock = {
+              id: h.id,
+              oldStart: h.oldStart,
+              oldLines: h.oldLines.map(stripEol),
+              newLines: h.newLines.map(stripEol),
+              notes: new Map(),
+              changed: new Set(),
+              state: auto.has(h.id) ? "approved" : "pending",
+              auto: auto.has(h.id),
+            };
+            r.blocks.set(h.id, b);
+            return b;
+          }),
+        { ...this.stageOptions(), dim: false },
+        this.guard,
+      );
+    } catch (e) {
+      this.host.model.notice("warning", `Could not stage the change in the editor: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (r.stage) {
+      r.stage.onDidChange(() => this.lensChanged.fire());
+      this.host.model.update(key, "review", (x) => (x.inline = true));
+      this.host.flush();
+    } else await this.openPreview(r);
     for (const w of this.waiters.splice(0)) w({ reviewId: id, path: file, hunkIds: hunks.map((h) => h.id) });
     return promise;
   }
@@ -276,16 +327,18 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
         if (!h || h.auto) return;
         h.state = d.decision === "approve" ? "approved" : "rejected";
         h.comment = d.decision === "reject" ? (d.comment ?? "").trim() : "";
+        const sb = r.blocks.get(h.id);
+        if (sb) r.stage?.setState(sb, h.state);
         if (r.granularity === "file") {
           it.comment = h.comment;
-          this.finish(r, d.decision === "approve" ? "approved" : "rejected");
+          await this.finish(r, d.decision === "approve" ? "approved" : "rejected");
           return;
         }
         break;
       }
       case "approveAll":
         for (const h of it.hunks) if (!h.auto) h.state = "approved";
-        this.finish(r, "approved");
+        await this.finish(r, "approved");
         return;
       case "rejectAll":
         it.comment = (d.comment ?? "").trim();
@@ -294,7 +347,7 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
           h.state = "rejected";
           h.comment = it.comment;
         }
-        this.finish(r, it.hunks.some((h) => h.state === "approved") ? "partial" : "rejected");
+        await this.finish(r, it.hunks.some((h) => h.state === "approved") ? "partial" : "rejected");
         return;
       case "submit": {
         if (it.hunks.some((h) => h.state === "pending")) {
@@ -302,7 +355,7 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
           return;
         }
         const anyApproved = it.hunks.some((h) => h.state === "approved");
-        this.finish(r, it.hunks.every((h) => h.state === "approved") ? "approved" : anyApproved ? "partial" : "rejected");
+        await this.finish(r, it.hunks.every((h) => h.state === "approved") ? "approved" : anyApproved ? "partial" : "rejected");
         return;
       }
     }
@@ -310,6 +363,12 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
     this.host.flush();
     this.lensChanged.fire();
     this.decorate();
+    if (r.stage) {
+      const next = it.hunks.find((h) => h.state === "pending");
+      const sb = next && r.blocks.get(next.id);
+      if (sb) r.stage.reveal(sb);
+      return;
+    }
     const ed = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === r.newUri.toString());
     if (ed) this.revealNext(ed, r);
   }
@@ -360,8 +419,9 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
     };
   }
 
-  private finish(r: Review, state: "approved" | "rejected" | "partial" | "stopped"): void {
+  private async finish(r: Review, state: "approved" | "rejected" | "partial" | "stopped"): Promise<void> {
     const it = this.item(r)!;
+    if (r.done) return;
     r.done = true;
     it.state = state;
     this.host.model.upsert(it);
@@ -371,7 +431,10 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
     void vscode.commands.executeCommand("setContext", "omcode.reviewActive", false);
     this.lensChanged.fire();
     this.decorate();
-    void this.closeTabs(r);
+    this.comments().clear();
+    // the staged buffer must be back to the disk text before the bridge writes the approved result
+    if (r.stage) await r.stage.close();
+    await this.closeTabs(r);
     r.resolve(outcome);
   }
 
@@ -386,27 +449,78 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
   }
 
   /** Stop pressed, session closing or omc gone: resolve the pending review as stopped. */
-  settle(): void {
-    if (this.current && !this.current.done) this.finish(this.current, "stopped");
+  async settle(): Promise<void> {
+    if (this.current && !this.current.done) await this.finish(this.current, "stopped");
+  }
+
+  /** Where inline comments may be started: the pending hunks of a review staged in the buffer. */
+  ranges(doc: vscode.TextDocument): vscode.Range[] {
+    const r = this.current;
+    if (!r?.stage || r.done || r.stage.doc !== doc) return [];
+    return [...r.blocks.values()].filter((b) => !b.auto && b.newLines.length + b.oldLines.length > 0).map((b) => r.stage!.rangeOf(b));
+  }
+
+  /** An inline comment on a staged hunk rejects it with that comment (simple: rejects the whole change). */
+  onComment(uri: vscode.Uri, line: number, text: string): boolean {
+    const r = this.current;
+    if (!r?.stage || r.done || r.stage.uri.toString() !== uri.toString()) return false;
+    const at = r.stage.lineAt(line);
+    const hunkId = at?.block.id ?? [...r.blocks.values()].find((b) => !b.auto)?.id;
+    if (hunkId === undefined) return false;
+    void this.decide(r.id, { op: "hunk", hunkId, decision: "reject", comment: text });
+    return true;
+  }
+
+  /** Opens a comment thread on the cursor's hunk (or the first pending one). */
+  commentHunk(hunkId?: number): boolean {
+    const r = this.current;
+    if (!r?.stage || r.done) return false;
+    const ed = vscode.window.activeTextEditor;
+    let line = -1;
+    if (hunkId !== undefined && r.blocks.get(hunkId)) line = r.stage.rangeOf(r.blocks.get(hunkId)!).start.line;
+    else if (ed?.document === r.stage.doc && r.stage.lineAt(ed.selection.active.line)) line = ed.selection.active.line;
+    else {
+      const it = this.item(r);
+      const first = it?.hunks.find((h) => h.state === "pending");
+      const b = first && r.blocks.get(first.id);
+      if (b) line = r.stage.rangeOf(b).start.line;
+    }
+    if (line < 0) return false;
+    this.comments().openAt(r.stage.uri, line, "Why reject this hunk? (sent to omc)");
+    return true;
   }
 
   provideCodeLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
     const r = this.current;
-    if (!r || r.done || doc.uri.scheme !== SNAPSHOT_SCHEME || doc.uri.toString() !== r.newUri.toString()) return [];
+    if (!r || r.done) return [];
+    const staged = !!r.stage && r.stage.doc === doc;
+    if (!staged && (doc.uri.scheme !== SNAPSHOT_SCHEME || doc.uri.toString() !== r.newUri.toString())) return [];
     const it = this.item(r);
     if (!it) return [];
-    const top = new vscode.Range(0, 0, 0, 0);
+    const firstLine = (h: HunkView) => {
+      const b = r.blocks.get(h.id);
+      if (staged && b && r.stage) return r.stage.rangeOf(b).start.line;
+      return Math.max(0, Math.min(h.newStart, doc.lineCount - 1));
+    };
+    const topLine = staged ? Math.min(...it.hunks.filter((h) => !h.auto).map(firstLine)) : 0;
+    const top = new vscode.Range(topLine, 0, topLine, 0);
     const lens = (range: vscode.Range, title: string, command = "", args: unknown[] = []) => new vscode.CodeLens(range, { title, command, arguments: args });
     const diff = lens(top, "Side-by-side diff", "omcode.pair.openDiff");
+    const typing = staged && r.stage && !r.stage.done ? [lens(top, `typing ${r.stage.progress().typed}/${r.stage.progress().total}`), lens(top, "⏭ Skip", "omcode.pair.skip")] : [];
     if (r.granularity === "file") {
       const what = it.created ? `new file ${it.relPath}` : it.relPath;
-      return [lens(top, `✓ Approve change to ${what}`, "omcode.pair.approveAll"), lens(top, "✗ Reject", "omcode.pair.rejectAll"), diff];
+      return [
+        ...typing,
+        lens(top, `✓ Approve change to ${what} (Ctrl+Enter)`, "omcode.pair.approveAll"),
+        lens(top, "✗ Reject… (Alt+R)", staged ? "omcode.pair.rejectInline" : "omcode.pair.rejectAll"),
+        diff,
+      ];
     }
     const counts = { a: 0, r: 0, p: 0 };
     for (const h of it.hunks) counts[h.state === "approved" ? "a" : h.state === "rejected" ? "r" : "p"]++;
-    const out: vscode.CodeLens[] = [];
+    const out: vscode.CodeLens[] = [...typing];
     for (const h of it.hunks) {
-      const line = Math.max(0, Math.min(h.newStart, doc.lineCount - 1));
+      const line = firstLine(h);
       const range = new vscode.Range(line, 0, line, 0);
       if (h.auto) {
         out.push(lens(range, `hunk ${h.id}: covered by approved proposal`));
@@ -415,10 +529,11 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
       if (h.state !== "pending") out.push(lens(range, `hunk ${h.id} ${h.state}${h.comment ? ` — ${h.comment}` : ""}`));
       out.push(lens(range, `✓ Approve hunk ${h.id}`, "omcode.pair.decideHunk", [h.id, "approve"]));
       out.push(lens(range, `✗ Reject hunk ${h.id}`, "omcode.pair.decideHunk", [h.id, "reject"]));
+      if (staged) out.push(lens(range, "💬 Reject with comment", "omcode.pair.commentHunk", [h.id]));
     }
     // review-wide actions after the hunk actions, so a hunk starting on line 1 keeps its buttons in front
     out.push(
-      lens(top, `Submit (${counts.a}✓ ${counts.r}✗ ${counts.p} pending)`, "omcode.pair.submit"),
+      lens(top, `Submit (${counts.a}✓ ${counts.r}✗ ${counts.p} pending) (Ctrl+Enter)`, "omcode.pair.submit"),
       lens(top, "Approve all", "omcode.pair.approveAll"),
       lens(top, "Reject all", "omcode.pair.rejectAll"),
       diff,

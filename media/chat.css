@@ -768,32 +768,181 @@ select:focus-visible,
   font-size: 11px;
 }
 
-/* read grouping */
+/* activity log: adjacent reads/searches collapse to one line; each read peeks on hover */
 
 .read-group-label {
   display: none;
 }
 
-.tool-read.read-run-first .read-group-label {
+.read-run-first > .read-group-label {
   display: block;
   color: var(--omc-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.read-run-first > .read-group-label:hover {
+  color: var(--vscode-foreground);
 }
 
 .tool-read.read-run .tool-name {
   display: none;
 }
 
-.tool-read.read-run {
+.read-run {
   margin-top: -6px;
 }
 
-.tool-read.read-run-first {
+.read-run-first {
   margin-top: 0;
+}
+
+/* collapsed: only the first card's summary line stays */
+.read-run.activity-hidden:not(.read-run-first) {
+  display: none;
+}
+
+.read-run-first.activity-hidden > :not(.read-group-label) {
+  display: none;
 }
 
 .tree {
   color: var(--omc-dim);
   white-space: pre;
+}
+
+.tool-read {
+  position: relative;
+}
+
+.tool-read > .peek {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  left: 12px;
+  right: 0;
+  top: 100%;
+  max-height: 260px;
+  overflow: hidden;
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--omc-border));
+  border-radius: 4px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.tool-read:hover > .peek {
+  display: block;
+}
+
+.tool-read > .peek pre {
+  margin: 0;
+  padding: 6px 8px;
+  font-family: var(--vscode-editor-font-family);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre;
+  color: var(--vscode-editor-foreground);
+}
+
+/* live proposal ("now playing") */
+
+.proposal.live {
+  border-left: 3px solid var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.proposal .live-status {
+  margin: 6px 0 4px;
+  font-family: var(--omc-mono);
+  font-size: var(--omc-mono-size);
+}
+
+.proposal .live-status.your-turn {
+  color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.proposal .live-status.warn {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.proposal .live-bar {
+  height: 3px;
+  background: var(--omc-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.proposal .live-fill {
+  height: 100%;
+  background: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+  transition: width 120ms linear;
+}
+
+.proposal .transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.proposal .caption {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-left: 2px solid var(--vscode-focusBorder);
+  background: var(--vscode-textCodeBlock-background);
+  font-style: italic;
+}
+
+.proposal .caption-line {
+  flex: none;
+  font-style: normal;
+  font-family: var(--omc-mono);
+  color: var(--vscode-textLink-foreground);
+}
+
+.proposal .rev-tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--vscode-editorWarning-foreground, #cca700);
+  border: 1px solid currentColor;
+}
+
+.proposal .line-notes {
+  margin: 4px 0 6px;
+  font-size: 12px;
+}
+
+.proposal .line-note {
+  display: flex;
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.proposal .hint {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+  font: inherit;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proposal .live-fill {
+    transition: none;
+  }
 }
 
 /* numbered preview and diffs */

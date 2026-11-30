@@ -148,19 +148,24 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
   return card;
 }
 
+/**
+ * High-level proposal, "now playing" style: the code is being typed live into the file (InlineStage); this card
+ * mirrors it with progress, transport controls, the current line's note as a caption, and the decisions.
+ */
 export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
   const pending = it.state === "pending";
-  const card = h("div", `item card proposal${pending ? " blocking" : " done"}`);
+  const card = h("div", `item card proposal${pending ? " blocking" : " done"}${it.live && pending ? " live" : ""}`);
   const decide = (decision: ProposalDecision): void => post({ type: "proposal", proposalId: it.proposalId, decision });
+  const where = it.line ? `${it.relPath}:${it.line}` : it.relPath;
   const head = h(
     "div",
     "card-head",
-    h("span", "card-title", "Proposal: "),
+    h("span", "card-title", "◆ "),
     h("span", "symbol", it.symbol),
     h("span", `change-badge change-${it.change}`, it.change),
-    h("span", "spacer"),
-    fileLink(ctx, it.path, undefined, it.relPath),
   );
+  if (it.rev > 1) head.append(h("span", "rev-tag", `rev ${it.rev}${it.changed ? ` · ${it.changed} changed` : ""}`));
+  head.append(h("span", "spacer"), fileLink(ctx, it.path, it.line, where));
   if (!pending) head.append(h("span", `state-tag state-${it.state}`, it.state));
   card.append(head);
 
@@ -169,8 +174,37 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
     return card;
   }
 
+  // live status + transport
+  if (it.queued) card.append(h("div", "live-status dim", "Queued: waits for the proposal before it."));
+  else if (!it.live) card.append(h("div", "live-status warn", it.notLive ?? "Not shown in the editor."));
+  else {
+    const typedAll = it.typed >= it.total;
+    const status = it.editing
+      ? "✎ You are editing it in the file — Approve takes your version"
+      : typedAll
+        ? "✓ Typed — your turn"
+        : it.paused
+          ? `⏸ Paused at L${it.typed}/${it.total}`
+          : `● LIVE  typing L${it.typed}/${it.total}`;
+    const bar = h("div", "live-bar");
+    const fill = h("div", "live-fill");
+    fill.style.width = `${it.total ? Math.round((it.typed / it.total) * 100) : 100}%`;
+    bar.append(fill);
+    const transport = h(
+      "div",
+      "transport",
+      btn("⏮", "icon-btn", () => decide({ op: "rewind" }), "Rewind (Alt+[)"),
+      it.paused || typedAll ? btn("▶", "icon-btn", () => decide({ op: "resume" }), "Resume") : btn("⏸", "icon-btn", () => decide({ op: "pause" }), "Pause"),
+      btn("⏭", "icon-btn", () => decide({ op: "skip" }), "Skip (Alt+])"),
+      h("span", "spacer"),
+      btn("Show in file", "link-btn", () => decide({ op: "reveal" })),
+    );
+    card.append(h("div", `live-status${typedAll ? " your-turn" : ""}`, status), bar, transport);
+    if (it.caption) card.append(h("div", "caption", h("span", "caption-line", `L${it.typed}`), h("span", "", it.caption)));
+  }
+
   if (it.explanation) {
-    const md = h("div", "md");
+    const md = h("div", "md why");
     md.append(renderMarkdown(it.explanation, { post }));
     card.append(md);
   }
@@ -179,6 +213,7 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
   const rejectingKey = uk(it.key, "rejecting");
   const codeKey = uk(it.key, "code");
   const fbKey = uk(it.key, "feedback");
+  const showCodeKey = uk(it.key, "showCode");
   const editing = getBool(editingKey);
   const rejecting = getBool(rejectingKey);
   const toggle = (key: string, value: boolean, focusKey?: string): void => {
@@ -207,7 +242,18 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
     return card;
   }
 
-  card.append(codeBlock(it.code, it.language, { post }));
+  // the code itself is in the editor when live; here it is one click away
+  const showCode = !it.live || getBool(showCodeKey);
+  if (it.live) card.append(btn(showCode ? "▾ Hide code and line notes" : `▸ Code and line notes (${it.notes.length})`, "link-btn toggle-code", () => toggle(showCodeKey, !showCode)));
+  if (showCode) {
+    card.append(codeBlock(it.code, it.language, { post }));
+    if (it.notes.length) {
+      const list = h("div", "line-notes");
+      for (const n of it.notes) list.append(h("div", "line-note", h("span", "caption-line", `L${n.line}`), h("span", "", n.note)));
+      card.append(list);
+    }
+  }
+
   if (rejecting) {
     const ta = draftArea(fbKey, "", "Why reject? omc will use this feedback (required)", 2);
     const err = h("div", "form-error");
@@ -217,7 +263,7 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
       h(
         "div",
         "card-actions",
-        btn("Send rejection", "danger", () => {
+        btn("Send", "danger", () => {
           const feedback = ta.value.trim();
           if (!feedback) {
             err.textContent = "Feedback is required to reject.";
@@ -236,10 +282,11 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
     h(
       "div",
       "card-actions",
-      btn("Approve", "primary", () => decide({ op: "approve" })),
-      btn("Edit…", "secondary", () => toggle(editingKey, true, codeKey)),
+      btn(it.editing ? "Approve edited" : "Approve", "primary", () => decide({ op: "approve" }), "Ctrl+Enter in the editor"),
+      it.live ? btn("Edit in file", "secondary", () => decide({ op: "editInPlace" })) : btn("Edit…", "secondary", () => toggle(editingKey, true, codeKey)),
       btn("Reject", "secondary", () => toggle(rejectingKey, true, fbKey)),
     ),
   );
+  if (it.live) card.append(h("div", "hint dim", "In the editor: Alt+X objects to a line · Alt+R rejects · Ctrl+Enter approves"));
   return card;
 }

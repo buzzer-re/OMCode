@@ -38,7 +38,7 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   await shot("02-markdown");
 
   fs.writeFileSync(path.join(work, "calc.c"), "int add(int a, int b) {\n    return a + b;\n}\n\nint sub(int a, int b) {\n    return a - b;\n}\n");
-  await api.send('seq:[["bash",{"command":"ls -la && echo done"}],["read",{"path":"calc.c"}],["write",{"path":"calc.c","content":"int add(int a, int b) {\\n    return a + b;\\n}\\n\\nint mul(int a, int b) {\\n    return a * b;\\n}\\n"}]]');
+  await api.send('seq:[["bash",{"command":"ls -la && echo done"}],["read",{"path":"calc.c"}],["grep",{"pattern":"mul"}],["read",{"path":"calc.c"}],["write",{"path":"calc.c","content":"int add(int a, int b) {\\n    return a + b;\\n}\\n\\nint mul(int a, int b) {\\n    return a * b;\\n}\\n"}]]');
   await shot("03-tools");
 
   await setLevel("medium");
@@ -56,11 +56,27 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   await shot("06-medium-done");
 
   await setLevel("high");
-  const sent2 = api.send(
-    'seq:[["mcp__omcode_propose",{"path":"calc.c","symbol":"div","change":"add","code":"int div(int a, int b) {\\n    return b ? a / b : 0;\\n}","explanation":"Integer division that never traps.\\n\\n1. `int div(int a, int b)` same signature style as `add`.\\n2. `return b ? a / b : 0;` returns 0 instead of dividing by zero, because the firmware has no trap handler."}]]',
-  );
+  await vscode.workspace.getConfiguration("omcode").update("pairProgramming.typingSpeed", 2, vscode.ConfigurationTarget.Workspace);
+  const divProposal = {
+    path: "calc.c",
+    symbol: "div",
+    change: "add",
+    line: 9,
+    code: "int div(int a, int b)\n{\n    if (b == 0)\n        return 0;\n    return a / b;\n}\n",
+    explanation: "Integer division that never traps: the firmware has no fault handler for divide-by-zero.",
+    notes: [
+      { line: 1, note: "Same signature style as add/mul." },
+      { line: 3, note: "Cortex-M traps on /0 when DIV_0_TRP is set; check first." },
+      { line: 4, note: "0 is the documented 'no result' value for callers." },
+      { line: 5, note: "Plain signed division; truncates toward zero (C99)." },
+    ],
+  };
+  const sent2 = api.send(`seq:[["mcp__omcode_propose",${JSON.stringify(divProposal)}]]`);
   await api.whenProposal();
-  await shot("07-high-proposal");
+  await pause(1800);
+  await shot("07-high-typing");
+  while (!c.proposals.stage?.done) await pause(100);
+  await shot("07b-high-typed");
   // Click the card's Approve button for real (webview → host path); OMCODE_E2E_CLICK="x,y" in screen pixels.
   const click = process.env.OMCODE_E2E_CLICK?.split(",").map(Number);
   if (click?.length === 2) {

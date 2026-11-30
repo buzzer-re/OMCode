@@ -80,6 +80,12 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
         h("div", "read-group-label"),
         line(h("span", "tree"), glyph, h("span", "tool-name", "Read "), path ? fileLink(ctx, path, lineNo) : h("span", "dim", it.title)),
       );
+      // peek: hover shows what omc read, without touching the editor
+      const text = textContent(it.content);
+      if (text && it.status !== "failed") {
+        const lines = text.replace(/\n+$/, "").split("\n");
+        card.append(h("div", "peek", h("pre", "", lines.slice(0, 18).join("\n") + (lines.length > 18 ? `\n… ${lines.length - 18} more lines` : ""))));
+      }
       const fb = failedBody();
       if (fb) card.append(fb);
       break;

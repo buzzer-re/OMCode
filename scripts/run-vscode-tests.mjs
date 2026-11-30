@@ -65,6 +65,7 @@ fs.writeFileSync(
       "omcode.agentDir": agentDir,
       "omcode.extraArgs": ["--model", "mock/mock-1"],
       "omcode.trace": true,
+      "omcode.pairProgramming.typingSpeed": 25,
       "files.autoSave": "off",
       "workbench.startupEditor": "none",
       "security.workspace.trust.enabled": false,

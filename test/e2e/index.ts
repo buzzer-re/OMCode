@@ -94,7 +94,8 @@ export async function run(): Promise<void> {
       const sent = api.send("write:a.txt:x");
       const r = await withTimeout("review", api.whenReview());
       assert.equal(r.path, file("a.txt"));
-      await until("proposed file visible", () => vscode.window.visibleTextEditors.some((e) => e.document.uri.scheme === "omcode-snapshot"));
+      // new file: typed into an untitled buffer with that path, never saved
+      await until("staged buffer", () => vscode.workspace.textDocuments.some((d) => d.uri.scheme === "untitled" && d.uri.path.endsWith("/a.txt") && d.getText() === "x"));
       await vscode.commands.executeCommand("omcode.pair.rejectAll", "use y");
       await withTimeout("send", sent);
       await idle("reject");
@@ -118,11 +119,17 @@ export async function run(): Promise<void> {
       const sent = api.send('seq:[["write",{"path":"m.txt","content":"A\\nb\\nc\\nd\\nE\\n"}]]');
       const r = await withTimeout("review", api.whenReview());
       assert.deepEqual(r.hunkIds, [1, 2]);
+      // typed into the real buffer: removed lines kept (struck through) above the new ones; disk untouched
+      const doc = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === file("m.txt"));
+      assert.ok(doc, "m.txt staged in an editor");
+      await until("hunks typed", () => doc.getText() === "a\nA\nb\nc\nd\ne\nE\n");
+      assert.equal(read("m.txt"), "a\nb\nc\nd\ne\n");
       await vscode.commands.executeCommand("omcode.pair.decideHunk", 1, "approve");
       await vscode.commands.executeCommand("omcode.pair.decideHunk", 2, "reject", "keep e");
       await vscode.commands.executeCommand("omcode.pair.submit");
       await withTimeout("send", sent);
       await idle("partial");
+      assert.equal(doc.isDirty, false, "staged buffer reverted");
       assert.equal(read("m.txt"), "A\nb\nc\nd\ne\n");
       assert.match(lastText(), /approved 1 of 2 hunk\(s\)/);
       assert.match(lastText(), /keep e/);
@@ -166,6 +173,84 @@ export async function run(): Promise<void> {
       await withTimeout("send", sent);
       await idle("proposal reject");
       assert.match(lastText(), /Rejected: f in h3\.txt\.\nUser feedback: use a loop/);
+    });
+
+    await step("e3. high: proposal typed live into the real file at `line`, disk untouched, buffer reverted", async () => {
+      fs.writeFileSync(file("s.c"), "int a;\nint b;\n");
+      const proposal = {
+        path: "s.c",
+        symbol: "one",
+        change: "add",
+        line: 2,
+        code: "int one(void)\n{\n    return 1;\n}",
+        explanation: "Constant helper.",
+        notes: [{ line: 3, note: "always one" }],
+      };
+      const sent = api.send(`seq:[["mcp__omcode_propose",${JSON.stringify(proposal)}]]`);
+      await withTimeout("proposal", api.whenProposal());
+      const doc = await until("s.c staged", () => !!vscode.workspace.textDocuments.find((d) => d.uri.fsPath === file("s.c") && d.isDirty)).then(() =>
+        vscode.workspace.textDocuments.find((d) => d.uri.fsPath === file("s.c"))!,
+      );
+      await until("typed", () => doc.getText() === "int a;\nint one(void)\n{\n    return 1;\n}\nint b;\n");
+      assert.equal(read("s.c"), "int a;\nint b;\n", "nothing written while proposing");
+      const card = c.model.items.find((i) => i.kind === "proposal" && i.state === "pending");
+      assert.ok(card?.kind === "proposal" && card.live && card.line === 2 && card.typed === 4 && card.total === 4, JSON.stringify(card));
+      await vscode.commands.executeCommand("omcode.pair.primary");
+      await withTimeout("send", sent);
+      await idle("live approve");
+      assert.equal(doc.isDirty, false);
+      assert.equal(doc.getText(), "int a;\nint b;\n");
+      assert.match(lastText(), /Approved: one in s\.c/);
+    });
+
+    await step("e4. high: objecting to a line rejects with that line quoted; edit in place approves the user's version", async () => {
+      const prop = (code: string) =>
+        JSON.stringify({ path: "s.c", symbol: "two", change: "add", line: 3, code, explanation: "x", notes: [{ line: 1, note: "n" }] });
+      let sent = api.send(`seq:[["mcp__omcode_propose",${prop("int two(void) { return 3; }")}]]`);
+      await withTimeout("proposal", api.whenProposal());
+      const doc = await until("s.c staged", () => !!c.proposals.stage).then(() => c.proposals.stage!.doc);
+      await until("typed", () => doc.getText().includes("return 3"));
+      c.proposals.onComment(doc.uri, 2, "should return 2");
+      await withTimeout("send", sent);
+      await idle("objection");
+      assert.match(lastText(), /User objection on line 1 of your code \(`int two\(void\) \{ return 3; \}`\): should return 2/);
+      assert.equal(doc.isDirty, false);
+
+      sent = api.send(`seq:[["mcp__omcode_propose",${prop("int two(void) { return 3; }")}]]`);
+      await withTimeout("proposal", api.whenProposal());
+      await until("typed again", () => !!c.proposals.stage && c.proposals.stage.doc.getText().includes("return 3"));
+      const card = c.model.items.find((i) => i.kind === "proposal" && i.state === "pending");
+      assert.ok(card?.kind === "proposal" && card.rev === 2, "second proposal of the same symbol is rev 2");
+      const st = c.proposals.stage!;
+      const line = st.doc.getText().split("\n").findIndex((l) => l.includes("return 3"));
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(st.doc.uri, new vscode.Range(line, 0, line, st.doc.lineAt(line).text.length), "int two(void) { return 2; }");
+      await vscode.workspace.applyEdit(edit);
+      await until("editing noticed", () => st.userEdited);
+      await vscode.commands.executeCommand("omcode.pair.decideProposal", "approve");
+      await withTimeout("send", sent);
+      await idle("edited approve");
+      assert.match(lastText(), /Approved with user modifications: two in s\.c/);
+      assert.match(lastText(), /return 2/);
+      assert.equal(st.doc.isDirty, false);
+      assert.equal(read("s.c"), "int a;\nint b;\n");
+    });
+
+    await step("e5. autosave is paused while code is staged and restored after", async () => {
+      const files = vscode.workspace.getConfiguration("files");
+      await files.update("autoSave", "afterDelay", vscode.ConfigurationTarget.Workspace);
+      const sent = api.send(`seq:[["mcp__omcode_propose",${JSON.stringify({ path: "s.c", symbol: "three", change: "add", code: "int three;", explanation: "x" })}]]`);
+      await withTimeout("proposal", api.whenProposal());
+      await until("staged", () => !!c.proposals.stage?.done);
+      assert.equal(vscode.workspace.getConfiguration("files").inspect("autoSave")?.workspaceValue, "off");
+      await new Promise((r) => setTimeout(r, 1500)); // longer than files.autoSaveDelay: nothing may be saved
+      assert.equal(read("s.c"), "int a;\nint b;\n");
+      await vscode.commands.executeCommand("omcode.pair.decideProposal", "reject", "not needed");
+      await withTimeout("send", sent);
+      await idle("autosave");
+      await until("autosave restored", () => vscode.workspace.getConfiguration("files").inspect("autoSave")?.workspaceValue === "afterDelay");
+      assert.equal(read("s.c"), "int a;\nint b;\n");
+      await files.update("autoSave", "off", vscode.ConfigurationTarget.Workspace);
     });
 
     await step("f. pair: bash asks first", async () => {

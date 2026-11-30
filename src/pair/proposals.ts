@@ -9,12 +9,18 @@ export interface ProposalArgs {
   change: "add" | "modify" | "remove";
   code: string;
   explanation: string;
+  /** 1-based line in the current file: add → the code is inserted before it; modify/remove → first existing line */
+  line?: number;
+  /** 1-based last existing line replaced/removed (modify/remove) */
+  endLine?: number;
+  /** per-line notes, `line` 1-based within `code` */
+  notes?: { line: number; note: string }[];
 }
 
 export const PROPOSE_TOOL = {
   name: "propose",
   description:
-    "Propose one function/method/type/block to the user before writing it. Blocks until the user approves, edits, or rejects it.",
+    "Propose one function/method/type/block to the user before writing it. The user watches it being typed into the file at `line` with your per-line notes, and approves, edits, or rejects it. Blocks until the user decides.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -23,9 +29,25 @@ export const PROPOSE_TOOL = {
       symbol: { type: "string", description: 'Name of the function/method/type, or a short label such as "imports"' },
       change: { type: "string", enum: ["add", "modify", "remove"] },
       code: { type: "string", description: "Exact final code as it will appear in the file (for remove: the code being deleted)" },
-      explanation: {
-        type: "string",
-        description: "Why this code is needed, then a line-by-line walk-through of what each line does and why",
+      explanation: { type: "string", description: "Why this code is needed and the constraints it respects (short; per-line detail goes in notes)" },
+      line: {
+        type: "integer",
+        minimum: 1,
+        description: "1-based line in the file as it is now. add: the code is inserted before this line (omit to append at the end). modify/remove: first line of the existing code",
+      },
+      endLine: { type: "integer", minimum: 1, description: "modify/remove: last line (1-based, inclusive) of the existing code being replaced or removed" },
+      notes: {
+        type: "array",
+        description: "One entry per non-trivial line of `code`: what the line does and why it is written that way",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            line: { type: "integer", minimum: 1, description: "1-based line number within `code`" },
+            note: { type: "string" },
+          },
+          required: ["line", "note"],
+        },
       },
     },
     required: ["path", "symbol", "change", "code", "explanation"],
@@ -34,9 +56,9 @@ export const PROPOSE_TOOL = {
 
 export const PROPOSE_TOOL_MODEL_NAME = "mcp__omcode_propose";
 
-export const HIGH_INSTRUCTIONS = `OMCode Pair Programming is at level High. The user must understand and approve every piece of code before it exists.
-1. Before writing or editing code, call mcp__omcode_propose once per function, method, type, or top-level block you add, change, or remove, in the order you will write them. Put the exact final code in \`code\`. In \`explanation\`, say why it is needed, then walk through it line by line: what each line does and why it is written that way, including the constraints it respects.
-2. Wait for the result. "Approved" means write exactly that code. "Approved with user modifications" means write exactly the code in the result. "Rejected" means rethink with the feedback and propose again; never write rejected code.
+export const HIGH_INSTRUCTIONS = `OMCode Pair Programming is at level High. The user must understand and approve every piece of code before it exists. They watch each proposal being typed into the file, line by line, with your notes beside each line.
+1. Before writing or editing code, call mcp__omcode_propose once per function, method, type, or top-level block you add, change, or remove, in the order you will write them. Put the exact final code in \`code\`. Give \`line\` (and \`endLine\` for modify/remove) using the file's current line numbers so it appears in the right place. In \`notes\`, explain every non-trivial line: what it does and why it is written that way, including the constraints it respects. Keep \`explanation\` to the overall why.
+2. Wait for the result. "Approved" means write exactly that code. "Approved with user modifications" means write exactly the code in the result. "Rejected" means rethink with the feedback (it may point at a specific line) and propose again; never write rejected code.
 3. Imports/includes and other glue need their own proposal (symbol "imports" or a short label).
 4. Then use write/edit as usual. Added lines that no approved proposal contains go to the user for hunk review; rejected hunks come back to you as tool errors with feedback.
 5. Files under local:// (plans, notes) are not reviewed.`;
@@ -48,7 +70,25 @@ export function parseProposalArgs(raw: unknown): ProposalArgs | string {
     if (typeof r[k] !== "string") return `missing string argument "${k}"`;
   }
   if (!["add", "modify", "remove"].includes(r.change as string)) return `"change" must be add, modify or remove`;
-  return r as unknown as ProposalArgs;
+  const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : undefined);
+  const notes = Array.isArray(r.notes)
+    ? r.notes.flatMap((n) => {
+        if (!n || typeof n !== "object") return [];
+        const o = n as Record<string, unknown>;
+        const line = int(o.line);
+        return line !== undefined && typeof o.note === "string" && o.note.trim() ? [{ line, note: o.note.trim() }] : [];
+      })
+    : undefined;
+  return {
+    path: r.path as string,
+    symbol: r.symbol as string,
+    change: r.change as ProposalArgs["change"],
+    code: r.code as string,
+    explanation: r.explanation as string,
+    line: int(r.line),
+    endLine: int(r.endLine),
+    notes,
+  };
 }
 
 export const proposalText = {
@@ -57,6 +97,9 @@ export const proposalText = {
     `Approved with user modifications: ${a.symbol} in ${a.path}. Write exactly this code instead of your proposal:\n\`\`\`\n${code}\n\`\`\``,
   reject: (a: ProposalArgs, feedback: string) =>
     `Rejected: ${a.symbol} in ${a.path}.\nUser feedback: ${feedback}\nRethink it using the feedback and call mcp__omcode_propose again. Do not write the rejected code.`,
+  /** The user objected to a specific line while watching it being typed. */
+  objection: (a: ProposalArgs, line: number, text: string, feedback: string) =>
+    `Rejected: ${a.symbol} in ${a.path}.\nUser objection on line ${line} of your code (\`${text.trim()}\`): ${feedback}\nRethink it using the feedback and call mcp__omcode_propose again. Do not write the rejected code.`,
   cancelled: (a: ProposalArgs) => `Cancelled: the user stopped the turn. Do not write ${a.symbol}.`,
 };
 

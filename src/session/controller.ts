@@ -23,9 +23,11 @@ import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
 import { PairMcpServer } from "../pair/mcpServer";
+import { LineComments } from "../pair/comments";
 import { ProposalManager } from "../pair/proposalManager";
 import { ProposalStore } from "../pair/proposals";
 import { PairGate } from "../pair/review";
+import { AutosaveGuard } from "../pair/stage";
 import type { Attachment, ChatItem, CommandView, FormField, ImageView, WebviewMessage } from "../shared/protocol";
 import type { ChatViewProvider } from "../views/chatView";
 import { configOptionViews, ChatModel } from "./model";
@@ -69,6 +71,8 @@ export class Controller implements vscode.Disposable {
   readonly store = new ProposalStore(os.homedir());
   readonly gate: PairGate;
   readonly proposals: ProposalManager;
+  readonly comments: LineComments;
+  readonly guard: AutosaveGuard;
   readonly client: OmcClient;
   readonly log: vscode.OutputChannel;
   private view?: ChatViewProvider;
@@ -96,8 +100,18 @@ export class Controller implements vscode.Disposable {
       focusChat: () => void this.view?.reveal(),
       cwd: () => this.folder,
     };
-    this.gate = new PairGate(host, this.snapshots, this.store);
-    this.proposals = new ProposalManager(host, this.store, (f, l) => this.follow.reveal(f, l));
+    this.guard = new AutosaveGuard(ctx.workspaceState);
+    void this.guard.recover();
+    const stageOptions = () => {
+      const s = settings(this.folder);
+      return { linesPerSecond: s.typingSpeed, dim: s.dimFile };
+    };
+    this.comments = new LineComments({
+      ranges: (doc) => [...this.proposals.ranges(doc), ...this.gate.ranges(doc)],
+      submit: (uri, line, text) => void (this.proposals.onComment(uri, line, text) || this.gate.onComment(uri, line, text)),
+    });
+    this.gate = new PairGate(host, this.snapshots, this.store, this.guard, stageOptions, () => this.comments);
+    this.proposals = new ProposalManager(host, this.store, this.guard, stageOptions, () => this.comments);
     this.model.setMeta({ pairLevel: settings().pairLevel, connection: "nofolder" });
     this.client = new OmcClient({
       spawnConfig: () => buildSpawnConfig(this.ctx, this.folder!, () => this.ensurePairServer()),
@@ -111,7 +125,7 @@ export class Controller implements vscode.Disposable {
       onSessionReset: () => {
         this.model.clear();
         this.model.setMeta({ title: undefined, todos: [], usage: undefined });
-        this.proposals.reset();
+        void this.proposals.reset();
         this.flush();
       },
       fsRead: (p) => this.fsRead(p),
@@ -119,8 +133,8 @@ export class Controller implements vscode.Disposable {
       permission: (p, c) => this.permission(p, c),
       elicitation: (p, c) => this.elicitation(p, c),
       settlePending: async (reason) => {
-        this.gate.settle();
-        this.proposals.settle();
+        await this.gate.settle();
+        await this.proposals.settle();
         if (reason === "close") for (const i of [...this.interactions.values()]) this.cancelInteraction(i);
       },
       log: (l) => {
@@ -136,7 +150,12 @@ export class Controller implements vscode.Disposable {
       this.follow,
       this.gate,
       vscode.workspace.registerTextDocumentContentProvider("omcode-snapshot", this.snapshots),
-      vscode.languages.registerCodeLensProvider({ scheme: "omcode-snapshot" }, this.gate),
+      this.comments,
+      vscode.languages.registerCodeLensProvider([{ scheme: "omcode-snapshot" }, { scheme: "file" }, { scheme: "untitled" }], this.gate),
+      vscode.languages.registerCodeLensProvider([{ scheme: "file" }, { scheme: "untitled" }], {
+        provideCodeLenses: (doc) => this.proposals.lenses(doc),
+        onDidChangeCodeLenses: this.proposals.onDidChangeLenses,
+      }),
       vscode.workspace.onDidChangeConfiguration((e) => this.onConfigChange(e)),
       vscode.window.onDidCloseTerminal((t) => {
         if (t === this.tuiTerminal) void this.reopenFromTui();
@@ -289,8 +308,8 @@ export class Controller implements vscode.Disposable {
       omcVersion: c.agentVersion ?? this.model.meta.omcVersion,
     });
     if (c.connection === "crashed") {
-      this.gate.settle();
-      this.proposals.settle();
+      void this.gate.settle();
+      void this.proposals.settle();
       for (const i of [...this.interactions.values()]) this.cancelInteraction(i);
     }
     this.flush();
@@ -363,7 +382,9 @@ export class Controller implements vscode.Disposable {
   }
 
   private async fsRead(p: FsReadRequest): Promise<{ content: string }> {
-    const doc = this.gate.reviewingPath === p.path ? undefined : this.openDoc(p.path);
+    // a staged buffer holds proposed code that is not on disk: omc must read the real file
+    const staged = this.gate.reviewingPath === p.path || this.proposals.stage?.uri.fsPath === p.path;
+    const doc = staged ? undefined : this.openDoc(p.path);
     const text = doc ? doc.getText() : await this.readDisk(p.path);
     if (text === null) throw new ClientRejection(`ENOENT: ${p.path}`);
     return { content: text };

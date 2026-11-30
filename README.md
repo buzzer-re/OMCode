@@ -21,13 +21,28 @@ VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **seconda
 | Level | What waits for you |
 |---|---|
 | Off | nothing; omc writes directly |
-| Simple | every write/edit: the proposed file opens at the change; approve or reject (optionally with a comment) |
-| Medium | every hunk separately (CodeLens on each hunk, or the card in the chat); only approved hunks are written |
-| High | omc must first propose each function/type/block with a line-by-line explanation (`mcp__omcode_propose`); approve, edit, or reject with feedback. Writes made of approved code go through; anything else falls back to hunk review |
+| Simple | every write/edit is typed into the file where it goes; approve or reject the whole change (optionally with a comment) |
+| Medium | the same, but every hunk is decided separately (CodeLens on each hunk, inline comments, or the card in the chat); only approved hunks are written |
+| High | omc must first propose each function/type/block (`mcp__omcode_propose`). It is typed live into your file at the line where it goes, one line at a time, with omc's note for each line at the end of the line; the rest of the file dims. Writes made of approved code go through; anything else falls back to hunk review |
 
-Rejections and comments go back to the model as the tool's error, so it redoes the change. With any level on, every
-shell command asks first, and the tools that write files without going through VS Code (subagents, `ast_edit`, LSP
-code actions, `eval`, `debug`) are denied. Nothing touches the real file before you decide.
+**Live coding.** Proposed code is typed into the real editor buffer and never saved: when you decide, the buffer is
+reverted and only the approved result reaches disk (through omc's own write). Removed lines stay visible, struck
+through, above their replacement. While something is staged, `files.autoSave` is switched off and restored afterwards;
+a file with unsaved changes of yours is never used (the proposal is shown in the chat only, and writes to it wait).
+
+| Key (in the editor, while staged) | |
+|---|---|
+| `Ctrl+Enter` | approve (High) / approve or submit the review |
+| `Alt+X` | object to the current line: an inline comment opens on it; what you type goes back to omc with the line quoted |
+| `Alt+R` | reject with feedback (inline comment at the top of the change) |
+| `Alt+]` / `Alt+[` | skip the typing / rewind and type it again |
+
+Edit in place: change the typed code directly in the editor (or **Edit in file** in the chat) and approve; omc is told
+to write your version. The chat shows a "now playing" card with progress, ⏮ ⏯ ⏭, the current line's note and the
+decisions. Rejections and comments go back to the model as the tool's error, so it redoes the change; a revised proposal
+of the same function shows `rev N` and the lines that changed glow. With any level on, every shell command asks first,
+and the tools that write files without going through VS Code (subagents, `ast_edit`, LSP code actions, `eval`, `debug`)
+are denied.
 
 ## Settings
 
@@ -40,6 +55,8 @@ code actions, `eval`, `debug`) are denied. Nothing touches the real file before 
 | `omcode.followAgent` | `true` | open files omc writes and highlight the written lines (reads never move the editor) |
 | `omcode.confirmShellCommands` | `false` | ask before shell commands when Pair Programming is off |
 | `omcode.pairProgramming.level` | `off` | `off`, `simple`, `medium`, `high` |
+| `omcode.pairProgramming.typingSpeed` | `4` | lines per second for live typing; `0` shows everything at once |
+| `omcode.pairProgramming.dimFile` | `true` | dim the rest of the file while a proposal is typed |
 | `omcode.trace` | `false` | log every ACP frame to the OMCode output channel |
 
 ## Building
@@ -54,7 +71,7 @@ make            # verify-deps + tsc (extension and webview)
 make test       # unit tests (node --test)
 make e2e        # real omc + ohmyc's mock model in a headless VS Code under Xvfb (OHMYC_DIR, OMC_BIN, VSCODE_BIN)
 make vsix       # omcode-<version>.vsix, packaged from an allowlist without vsce
-make install    # code --install-extension omcode-<version>.vsix
+make install    # code --install-extension omcode-<version>.vsix, and into ~/.vscode-server (code-server) when present
 ```
 
 `OMCODE_E2E_VISUAL=1 OMCODE_E2E_KEEP=1 make e2e` instead walks the chat through its main states and saves screenshots

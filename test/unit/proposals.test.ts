@@ -38,11 +38,14 @@ test("trivial line rule and argument validation", () => {
   assert.ok(!isTrivialLine("x;"));
   assert.equal(parseProposalArgs({ path: "a", symbol: "s", change: "nope", code: "", explanation: "" }), '"change" must be add, modify or remove');
   assert.equal(parseProposalArgs({ path: "a" }), 'missing string argument "symbol"');
-  assert.deepEqual(parseProposalArgs({ path: "a", symbol: "s", change: "add", code: "c", explanation: "e" }), {
+  assert.deepEqual(parseProposalArgs({ path: "a", symbol: "s", change: "add", code: "c", explanation: "e", line: 3, notes: [{ line: 1, note: " n " }, { line: 0, note: "bad" }] }), {
     path: "a",
     symbol: "s",
     change: "add",
     code: "c",
     explanation: "e",
+    line: 3,
+    endLine: undefined,
+    notes: [{ line: 1, note: "n" }],
   });
 });

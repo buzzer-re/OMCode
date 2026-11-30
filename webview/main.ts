@@ -99,17 +99,41 @@ function swap(old: HTMLElement, next: HTMLElement): void {
   }
 }
 
-/** Adjacent read cards render as one `Read (N)` group with a path tree. */
+/**
+ * Agent activity log: adjacent read/search cards collapse into one line, `● Read 3 files · 1 search`, that expands to
+ * the list (each read row peeks the file on hover). Nothing here ever touches the editor.
+ */
 function groupReads(): void {
-  let run: HTMLElement[] = [];
+  let run: { el: HTMLElement; key: string; search: boolean }[] = [];
   const flush = (): void => {
     const grouped = run.length > 1;
-    run.forEach((el, i) => {
+    const openKey = grouped ? uk(run[0].key, "activityOpen") : "";
+    const open = grouped && getBool(openKey);
+    const reads = run.filter((r) => !r.search).length;
+    const searches = run.length - reads;
+    run.forEach((r, i) => {
+      const el = r.el;
       el.classList.toggle("read-run", grouped);
       el.classList.toggle("read-run-first", grouped && i === 0);
-      const label = el.querySelector(".read-group-label");
-      const want = grouped && i === 0 ? `Read (${run.length})` : "";
-      if (label && label.textContent !== want) label.textContent = want;
+      el.classList.toggle("activity-hidden", grouped && !open);
+      let label = el.querySelector<HTMLElement>(":scope > .read-group-label");
+      if (grouped && i === 0) {
+        if (!label) {
+          label = h("div", "read-group-label");
+          el.prepend(label);
+        }
+        const parts = [reads ? `Read ${reads} file${reads === 1 ? "" : "s"}` : "", searches ? `${searches} search${searches === 1 ? "" : "es"}` : ""].filter(Boolean);
+        const want = `${open ? "▾" : "▸"} ● ${parts.join(" · ")}`;
+        if (label.textContent !== want) label.textContent = want;
+        label.classList.add("toggle");
+        label.onclick = () => {
+          setUi(openKey, !open);
+          groupReads();
+        };
+      } else if (label) {
+        label.textContent = "";
+        label.onclick = null;
+      }
       const tree = el.querySelector(".tree");
       const branch = grouped ? (i === run.length - 1 ? "└─ " : "├─ ") : "";
       if (tree && tree.textContent !== branch) tree.textContent = branch;
@@ -118,7 +142,8 @@ function groupReads(): void {
   };
   for (const it of state) {
     const el = els.get(it.key);
-    if (it.kind === "tool" && el?.classList.contains("tool-read")) run.push(el);
+    const search = !!el?.classList.contains("tool-search");
+    if (it.kind === "tool" && el && (el.classList.contains("tool-read") || search)) run.push({ el, key: it.key, search });
     else flush();
   }
   flush();

@@ -109,13 +109,27 @@ export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
       await decide({ op: "hunk", hunkId, decision, comment: text });
     }),
     cmd("omcode.pair.decideProposal", async (decision: "approve" | "reject" | "edit", payload?: string) => {
-      if (decision === "approve") c.proposals.decide(undefined, { op: "approve" });
-      else if (decision === "edit") c.proposals.decide(undefined, { op: "edit", code: payload ?? "" });
+      if (decision === "approve") await c.proposals.decide(undefined, { op: "approve" });
+      else if (decision === "edit") await c.proposals.decide(undefined, { op: "edit", code: payload ?? "" });
       else {
         const fb = payload ?? (await vscode.window.showInputBox({ prompt: "Why is the proposal rejected? (sent to omc)" }));
-        if (fb) c.proposals.decide(undefined, { op: "reject", feedback: fb });
+        if (fb) await c.proposals.decide(undefined, { op: "reject", feedback: fb });
       }
     }),
+    // live staging (proposals typed into the file, reviews typed in place)
+    cmd("omcode.pair.primary", async () => {
+      if (c.proposals.pending) await c.proposals.decide(undefined, { op: "approve" });
+      else await c.gate.primary();
+    }),
+    cmd("omcode.pair.pause", () => (c.proposals.stage ?? c.gate.stage)?.pause()),
+    cmd("omcode.pair.resume", () => (c.proposals.stage ?? c.gate.stage)?.resume()),
+    cmd("omcode.pair.skip", () => (c.proposals.stage ?? c.gate.stage)?.skip()),
+    cmd("omcode.pair.rewind", () => (c.proposals.stage ?? c.gate.stage)?.rewind()),
+    cmd("omcode.pair.editInPlace", () => c.proposals.decide(undefined, { op: "editInPlace" })),
+    cmd("omcode.pair.objectLine", () => c.proposals.objectLine() || c.gate.commentHunk()),
+    cmd("omcode.pair.rejectInline", () => c.proposals.rejectInline() || c.gate.commentHunk()),
+    cmd("omcode.pair.commentHunk", (hunkId?: number) => c.gate.commentHunk(hunkId)),
+    cmd("omcode.pair.sendComment", (reply: vscode.CommentReply) => c.comments.reply(reply)),
   );
 
   return {

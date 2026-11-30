@@ -127,6 +127,8 @@ export type ChatItem =
       subtitle?: string;
       state: "pending" | "approved" | "rejected" | "partial" | "stopped";
       comment: string;
+      /** typed into the real file (false: shown in a read-only proposed copy) */
+      inline: boolean;
     }
   | {
       kind: "proposal";
@@ -141,6 +143,26 @@ export type ChatItem =
       language: string;
       state: "pending" | "approved" | "edited" | "rejected" | "cancelled";
       feedback?: string;
+      rev: number;
+      /** 1-based line in the file where it is staged */
+      line?: number;
+      notes: { line: number; note: string }[];
+      /** live in the editor: typed lines / total */
+      live: boolean;
+      typed: number;
+      total: number;
+      typing: boolean;
+      paused: boolean;
+      /** the user is editing the staged code in the editor */
+      editing: boolean;
+      /** note of the line just typed */
+      caption?: string;
+      /** lines that changed since the previous revision */
+      changed: number;
+      /** waiting behind another proposal */
+      queued: boolean;
+      /** why it is not shown in the editor (e.g. unsaved changes) */
+      notLive?: string;
     }
   | { kind: "changes"; key: string; files: { path: string; relPath: string; added: number; removed: number }[] };
 
@@ -170,7 +192,16 @@ export type ReviewDecision =
   | { op: "submit" }
   | { op: "openDiff" };
 
-export type ProposalDecision = { op: "approve" } | { op: "edit"; code: string } | { op: "reject"; feedback: string };
+export type ProposalDecision =
+  | { op: "approve" }
+  | { op: "edit"; code: string }
+  | { op: "reject"; feedback: string }
+  | { op: "editInPlace" }
+  | { op: "pause" }
+  | { op: "resume" }
+  | { op: "skip" }
+  | { op: "rewind" }
+  | { op: "reveal" };
 
 export type WebviewMessage =
   | { type: "ready" }

@@ -29,8 +29,13 @@ e2e: compile
 vsix: compile
 	$(NODE) scripts/package-vsix.mjs
 
+# Desktop VS Code, plus the VS Code server in ~/.vscode-server (code-server, Remote, tunnels) when it exists:
+# its extensions directory is shared by every server version, so one install is enough.
 install: vsix
 	code --install-extension $(VSIX) --force
+	@for s in $$HOME/.vscode-server/cli/servers/Stable-*/server/bin/code-server; do \
+	  [ -x "$$s" ] || continue; echo "$$s"; "$$s" --install-extension $(VSIX) --force && break; \
+	done
 
 clean:
 	rm -rf out media/out *.vsix

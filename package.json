@@ -3,7 +3,7 @@
   "displayName": "OMCode",
   "description": "omc (oh-my-c) coding agent in VS Code, with Pair Programming review",
   "publisher": "buzzer-re",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "icon": "media/icon.png",
   "private": true,
   "license": "UNLICENSED",
@@ -115,71 +115,408 @@
           "type": "boolean",
           "default": false,
           "description": "Log every ACP frame to the OMCode output channel."
+        },
+        "omcode.pairProgramming.typingSpeed": {
+          "type": "number",
+          "default": 4,
+          "minimum": 0,
+          "maximum": 60,
+          "description": "Pair Programming: how many lines per second proposed code is typed into the file (0 = all at once)."
+        },
+        "omcode.pairProgramming.dimFile": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pair Programming: dim the rest of the file while a proposal is being typed."
         }
       }
     },
     "commands": [
-      { "command": "omcode.focusChat", "title": "Focus Chat", "category": "OMCode" },
-      { "command": "omcode.newSession", "title": "New Session", "category": "OMCode", "icon": "$(add)" },
-      { "command": "omcode.sessions", "title": "Resume Session…", "category": "OMCode", "icon": "$(history)" },
-      { "command": "omcode.openInTui", "title": "Open in omc TUI", "category": "OMCode", "icon": "$(terminal)" },
-      { "command": "omcode.togglePlanMode", "title": "Toggle Plan Mode", "category": "OMCode" },
-      { "command": "omcode.setPairLevel", "title": "Set Pair Programming Level…", "category": "OMCode" },
-      { "command": "omcode.selectModel", "title": "Select Model…", "category": "OMCode" },
-      { "command": "omcode.selectThinking", "title": "Select Thinking Level…", "category": "OMCode" },
-      { "command": "omcode.cycleThinking", "title": "Cycle Thinking Level", "category": "OMCode" },
-      { "command": "omcode.cancel", "title": "Stop", "category": "OMCode" },
-      { "command": "omcode.addSelection", "title": "Add Selection to Chat", "category": "OMCode" },
-      { "command": "omcode.addFile", "title": "Add File to Chat", "category": "OMCode" },
-      { "command": "omcode.attachImage", "title": "Attach Image…", "category": "OMCode" },
-      { "command": "omcode.reviewTurnChanges", "title": "Review Last Turn's Changes", "category": "OMCode" },
-      { "command": "omcode.restart", "title": "Restart omc", "category": "OMCode" },
-      { "command": "omcode.showLog", "title": "Show Log", "category": "OMCode" },
-      { "command": "omcode.selectFolder", "title": "Select Workspace Folder", "category": "OMCode" },
-      { "command": "omcode.pair.approveAll", "title": "Approve All", "category": "OMCode Pair", "icon": "$(check)" },
-      { "command": "omcode.pair.rejectAll", "title": "Reject All", "category": "OMCode Pair", "icon": "$(close)" },
-      { "command": "omcode.pair.submit", "title": "Submit Review", "category": "OMCode Pair", "icon": "$(send)" },
-      { "command": "omcode.pair.decideHunk", "title": "Decide Hunk", "category": "OMCode Pair" },
-      { "command": "omcode.pair.decideProposal", "title": "Decide Proposal", "category": "OMCode Pair" },
-      { "command": "omcode.pair.openDiff", "title": "Open Side-by-Side Diff", "category": "OMCode Pair", "icon": "$(diff)" },
-      { "command": "omcode.reopenFromTui", "title": "Reopen Session in Chat", "category": "OMCode" }
+      {
+        "command": "omcode.focusChat",
+        "title": "Focus Chat",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.newSession",
+        "title": "New Session",
+        "category": "OMCode",
+        "icon": "$(add)"
+      },
+      {
+        "command": "omcode.sessions",
+        "title": "Resume Session…",
+        "category": "OMCode",
+        "icon": "$(history)"
+      },
+      {
+        "command": "omcode.openInTui",
+        "title": "Open in omc TUI",
+        "category": "OMCode",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "omcode.togglePlanMode",
+        "title": "Toggle Plan Mode",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.setPairLevel",
+        "title": "Set Pair Programming Level…",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.selectModel",
+        "title": "Select Model…",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.selectThinking",
+        "title": "Select Thinking Level…",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.cycleThinking",
+        "title": "Cycle Thinking Level",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.cancel",
+        "title": "Stop",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.addSelection",
+        "title": "Add Selection to Chat",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.addFile",
+        "title": "Add File to Chat",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.attachImage",
+        "title": "Attach Image…",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.reviewTurnChanges",
+        "title": "Review Last Turn's Changes",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.restart",
+        "title": "Restart omc",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.showLog",
+        "title": "Show Log",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.selectFolder",
+        "title": "Select Workspace Folder",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.pair.approveAll",
+        "title": "Approve All",
+        "category": "OMCode Pair",
+        "icon": "$(check)"
+      },
+      {
+        "command": "omcode.pair.rejectAll",
+        "title": "Reject All",
+        "category": "OMCode Pair",
+        "icon": "$(close)"
+      },
+      {
+        "command": "omcode.pair.submit",
+        "title": "Submit Review",
+        "category": "OMCode Pair",
+        "icon": "$(send)"
+      },
+      {
+        "command": "omcode.pair.decideHunk",
+        "title": "Decide Hunk",
+        "category": "OMCode Pair"
+      },
+      {
+        "command": "omcode.pair.decideProposal",
+        "title": "Decide Proposal",
+        "category": "OMCode Pair"
+      },
+      {
+        "command": "omcode.pair.openDiff",
+        "title": "Open Side-by-Side Diff",
+        "category": "OMCode Pair",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "omcode.reopenFromTui",
+        "title": "Reopen Session in Chat",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.pair.primary",
+        "title": "Approve / Submit",
+        "category": "OMCode Pair",
+        "icon": "$(check)"
+      },
+      {
+        "command": "omcode.pair.pause",
+        "title": "Pause Typing",
+        "category": "OMCode Pair",
+        "icon": "$(debug-pause)"
+      },
+      {
+        "command": "omcode.pair.resume",
+        "title": "Resume Typing",
+        "category": "OMCode Pair",
+        "icon": "$(play)"
+      },
+      {
+        "command": "omcode.pair.skip",
+        "title": "Skip Typing",
+        "category": "OMCode Pair",
+        "icon": "$(debug-step-over)"
+      },
+      {
+        "command": "omcode.pair.rewind",
+        "title": "Rewind Proposal",
+        "category": "OMCode Pair",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "omcode.pair.editInPlace",
+        "title": "Edit Proposal in Place",
+        "category": "OMCode Pair",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "omcode.pair.objectLine",
+        "title": "Object to This Line",
+        "category": "OMCode Pair",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "omcode.pair.rejectInline",
+        "title": "Reject with Feedback",
+        "category": "OMCode Pair",
+        "icon": "$(close)"
+      },
+      {
+        "command": "omcode.pair.commentHunk",
+        "title": "Reject Hunk with Comment",
+        "category": "OMCode Pair",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "omcode.pair.sendComment",
+        "title": "Send to omc",
+        "category": "OMCode Pair",
+        "icon": "$(send)"
+      }
     ],
     "menus": {
       "view/title": [
-        { "command": "omcode.newSession", "when": "view == omcode.chat", "group": "navigation@1" },
-        { "command": "omcode.sessions", "when": "view == omcode.chat", "group": "navigation@2" },
-        { "command": "omcode.openInTui", "when": "view == omcode.chat", "group": "navigation@3" }
+        {
+          "command": "omcode.newSession",
+          "when": "view == omcode.chat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omcode.sessions",
+          "when": "view == omcode.chat",
+          "group": "navigation@2"
+        },
+        {
+          "command": "omcode.openInTui",
+          "when": "view == omcode.chat",
+          "group": "navigation@3"
+        }
       ],
       "editor/title": [
-        { "command": "omcode.pair.approveAll", "when": "omcode.reviewActive", "group": "navigation@1" },
-        { "command": "omcode.pair.rejectAll", "when": "omcode.reviewActive", "group": "navigation@2" },
-        { "command": "omcode.pair.submit", "when": "omcode.reviewActive", "group": "navigation@3" }
+        {
+          "command": "omcode.pair.approveAll",
+          "when": "omcode.reviewActive",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omcode.pair.rejectAll",
+          "when": "omcode.reviewActive",
+          "group": "navigation@2"
+        },
+        {
+          "command": "omcode.pair.submit",
+          "when": "omcode.reviewActive",
+          "group": "navigation@3"
+        },
+        {
+          "command": "omcode.pair.pause",
+          "when": "omcode.proposalActive",
+          "group": "navigation@9"
+        },
+        {
+          "command": "omcode.pair.skip",
+          "when": "omcode.proposalActive",
+          "group": "navigation@9"
+        },
+        {
+          "command": "omcode.pair.rewind",
+          "when": "omcode.proposalActive",
+          "group": "navigation@9"
+        }
       ],
       "editor/context": [
-        { "command": "omcode.addSelection", "when": "editorHasSelection", "group": "omcode@1" }
+        {
+          "command": "omcode.addSelection",
+          "when": "editorHasSelection",
+          "group": "omcode@1"
+        }
       ],
       "explorer/context": [
-        { "command": "omcode.addFile", "when": "!explorerResourceIsFolder", "group": "omcode@1" }
+        {
+          "command": "omcode.addFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "omcode@1"
+        }
       ],
       "editor/title/context": [
-        { "command": "omcode.addFile", "group": "omcode@1" }
+        {
+          "command": "omcode.addFile",
+          "group": "omcode@1"
+        }
       ],
       "commandPalette": [
-        { "command": "omcode.selectFolder", "when": "workspaceFolderCount > 1" },
-        { "command": "omcode.pair.approveAll", "when": "omcode.reviewActive" },
-        { "command": "omcode.pair.rejectAll", "when": "omcode.reviewActive" },
-        { "command": "omcode.pair.submit", "when": "omcode.reviewActive" },
-        { "command": "omcode.pair.decideHunk", "when": "false" },
-        { "command": "omcode.pair.decideProposal", "when": "false" },
-        { "command": "omcode.pair.openDiff", "when": "omcode.reviewActive" },
-        { "command": "omcode.reopenFromTui", "when": "false" },
-        { "command": "omcode.addFile", "when": "false" }
+        {
+          "command": "omcode.selectFolder",
+          "when": "workspaceFolderCount > 1"
+        },
+        {
+          "command": "omcode.pair.approveAll",
+          "when": "omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.rejectAll",
+          "when": "omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.submit",
+          "when": "omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.decideHunk",
+          "when": "false"
+        },
+        {
+          "command": "omcode.pair.decideProposal",
+          "when": "false"
+        },
+        {
+          "command": "omcode.pair.openDiff",
+          "when": "omcode.reviewActive"
+        },
+        {
+          "command": "omcode.reopenFromTui",
+          "when": "false"
+        },
+        {
+          "command": "omcode.addFile",
+          "when": "false"
+        },
+        {
+          "command": "omcode.pair.primary",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.pause",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.resume",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.skip",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.rewind",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.editInPlace",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.objectLine",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.rejectInline",
+          "when": "omcode.proposalActive || omcode.reviewActive"
+        },
+        {
+          "command": "omcode.pair.commentHunk",
+          "when": "false"
+        },
+        {
+          "command": "omcode.pair.sendComment",
+          "when": "false"
+        }
+      ],
+      "comments/commentThread/context": [
+        {
+          "command": "omcode.pair.sendComment",
+          "group": "inline",
+          "when": "commentController == omcode.pair"
+        }
       ]
     },
     "keybindings": [
-      { "command": "omcode.togglePlanMode", "key": "alt+shift+p", "when": "focusedView == omcode.chat" },
-      { "command": "omcode.cycleThinking", "key": "shift+tab", "when": "focusedView == omcode.chat" },
-      { "command": "omcode.focusChat", "key": "ctrl+alt+i", "mac": "cmd+alt+i" }
+      {
+        "command": "omcode.togglePlanMode",
+        "key": "alt+shift+p",
+        "when": "focusedView == omcode.chat"
+      },
+      {
+        "command": "omcode.cycleThinking",
+        "key": "shift+tab",
+        "when": "focusedView == omcode.chat"
+      },
+      {
+        "command": "omcode.focusChat",
+        "key": "ctrl+alt+i",
+        "mac": "cmd+alt+i"
+      },
+      {
+        "command": "omcode.pair.primary",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+      },
+      {
+        "command": "omcode.pair.objectLine",
+        "key": "alt+x",
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+      },
+      {
+        "command": "omcode.pair.rejectInline",
+        "key": "alt+r",
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+      },
+      {
+        "command": "omcode.pair.skip",
+        "key": "alt+]",
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+      },
+      {
+        "command": "omcode.pair.rewind",
+        "key": "alt+[",
+        "when": "omcode.proposalActive && editorTextFocus"
+      }
     ]
   }
 }
