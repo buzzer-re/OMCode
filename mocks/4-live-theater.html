@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OMCode mock 4 — Live Theater</title>
+<style>
+/* C must read literally: no -> or |= ligatures */
+*{font-variant-ligatures:none;font-feature-settings:\"liga\" 0,\"calt\" 0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1e1e1e;color:#cccccc;font:13px/1.4 "Segoe UI",system-ui,-apple-system,Ubuntu,sans-serif}
+button{font:inherit;color:inherit}
+:root{--ed:#1e1e1e;--side:#181818;--bd:#2b2b2b;--tx:#cccccc;--dim:#8b8b8b;--ac:#0078d4;--link:#4daafc;--ins:rgba(35,134,54,.25);--rem:rgba(218,54,51,.22);--warn:#cca700;--mono:"Cascadia Code",Consolas,"DejaVu Sans Mono",Menlo,monospace;--lh:19px}
+#app{display:grid;grid-template-rows:32px 1fr 22px;height:100vh;width:100vw}
+#title{display:flex;align-items:center;gap:8px;padding:0 8px;background:#181818;border-bottom:1px solid var(--bd);font-size:12px;position:relative;z-index:30}
+#title .ttl{flex:1;text-align:center;color:var(--dim)}
+#title .dots{display:flex;gap:6px}#title .dots i{width:11px;height:11px;border-radius:50%;background:#3c3c3c;display:block}
+.mb{background:#2b2b2b;border:1px solid #3c3c3c;border-radius:3px;padding:2px 9px;cursor:pointer;font-size:12px}
+.mb:hover{background:#353535}.mb.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.mb.play{background:var(--ac);border-color:var(--ac);color:#fff}
+#title label{display:flex;align-items:center;gap:4px;color:var(--dim);cursor:pointer}
+#about{position:relative}
+#about summary{list-style:none;cursor:pointer;color:var(--link);font-size:12px}
+#about summary::-webkit-details-marker{display:none}
+#about .note{position:absolute;right:0;top:24px;width:420px;background:#252526;border:1px solid #3c3c3c;border-radius:6px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5);color:var(--tx);line-height:1.5}
+#about .note ul{margin:6px 0;padding-left:18px}
+#about kbd,.kbd{font:11px var(--mono);background:#333;border:1px solid #444;border-bottom-width:2px;border-radius:3px;padding:0 4px;color:#ddd}
+#main{display:grid;grid-template-columns:48px 190px minmax(0,1fr) 370px;min-height:0}
+#act{background:#181818;border-right:1px solid var(--bd);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:18px;color:#6e6e6e;font-size:20px}
+#act .on{color:#e7e7e7;border-left:2px solid #e7e7e7;width:100%;text-align:center}
+#explorer{background:var(--side);border-right:1px solid var(--bd);font-size:13px;overflow:hidden}
+#explorer h4{margin:0;padding:9px 12px;font-size:11px;font-weight:400;letter-spacing:.06em;color:var(--dim)}
+.tree div{padding:1px 0 1px calc(10px + var(--d,0)*12px);white-space:nowrap;cursor:default;display:flex;align-items:center;gap:5px}
+.tree div:hover{background:#2a2d2e}.tree .sel{background:#37373d}
+.tree .eye{margin-left:auto;margin-right:8px;font-size:10px;color:var(--link);opacity:0;transition:opacity .3s}
+.tree .reading .eye{opacity:1}
+#editor{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--ed)}
+#tabs{display:flex;background:#181818;border-bottom:1px solid var(--bd);height:35px;flex:none}
+.tab{display:flex;align-items:center;gap:6px;padding:0 12px;border-right:1px solid var(--bd);color:var(--dim);font-size:13px}
+.tab.on{background:var(--ed);color:#fff;border-top:1px solid var(--ac)}
+.tab .peekdot{font-size:10px;color:var(--link);opacity:0;transition:opacity .3s}.tab .peekdot.on{opacity:1}
+#crumbs{height:22px;flex:none;padding:0 14px;color:var(--dim);font-size:12px;display:flex;align-items:center;gap:6px}
+#crumbs .focus{margin-left:auto;color:var(--warn);opacity:0;transition:opacity .3s}#crumbs .focus.on{opacity:1}
+#code{flex:1;min-height:0;overflow:auto;font:13px/var(--lh) var(--mono);position:relative;padding-bottom:40px}
+#caption{flex:none;border-top:1px solid var(--bd);background:#1b1b1c;min-height:58px;padding:7px 14px;display:flex;gap:12px;align-items:center}
+#chat{background:var(--side);border-left:1px solid var(--bd);display:flex;flex-direction:column;min-height:0;position:relative}
+#chathead{height:35px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--bd);font-size:11px;letter-spacing:.05em}
+#log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+#playing{flex:none}
+#composer{flex:none;border-top:1px solid var(--bd);padding:8px}
+#status{background:#181818;border-top:1px solid var(--bd);display:flex;align-items:center;gap:14px;padding:0 10px;font-size:12px;color:var(--dim)}
+#status .sp{flex:1}
+#status .pair{background:var(--warn);color:#1e1e1e;padding:0 6px;border-radius:3px;font-weight:600}
+/* ---- editor rows ---- */
+.row{display:flex;min-height:var(--lh);position:relative;transition:opacity .35s,background .35s}
+.row .g{width:62px;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:1px;padding-right:2px}
+.row .ln{width:36px;flex:none;text-align:right;padding-right:14px;color:#6e7681;user-select:none}
+.row .c{white-space:pre;flex:1;padding-right:20px}
+.focus .row.dim{opacity:.32}
+.row.cur .ln{color:#cccccc}
+.row.new{background:rgba(0,120,212,.07)}
+.row.new::before{content:"";position:absolute;left:62px;top:0;bottom:0;width:2px;background:var(--ac)}
+.row.cur{background:rgba(0,120,212,.16)}
+.row.chg{animation:glow 1.6s ease-in-out infinite;background:rgba(204,167,0,.14)}
+.row.chg::before{background:var(--warn)}
+.row.chg .tagline{color:var(--warn)}
+@keyframes glow{0%,100%{box-shadow:inset 0 0 0 rgba(204,167,0,0)}50%{box-shadow:inset 0 0 14px rgba(204,167,0,.35)}}
+.row.objected{background:var(--rem)}
+.row.appr::before,.row.auto::before{content:"";position:absolute;left:62px;top:0;bottom:0;width:2px;background:#2ea043}
+.row.appr .c{opacity:.75}
+.row.add{background:var(--ins)}.row.add .ln::before{content:"+";color:#3fb950;position:absolute;left:66px}
+.row.del{background:var(--rem)}.row.del .c{text-decoration:line-through;text-decoration-color:rgba(255,120,120,.5)}.row.del .ln::before{content:"−";color:#f85149;position:absolute;left:66px}
+.row.auto{background:rgba(35,134,54,.10)}
+.row.rej .c{opacity:.45;text-decoration:line-through}
+.row.fresh{animation:fresh 2.4s ease-out}
+@keyframes fresh{from{background:rgba(35,134,54,.35)}to{background:transparent}}
+.row.reveal{animation:reveal .45s ease-out}
+@keyframes reveal{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.caret{display:inline-block;width:2px;height:15px;background:#aeafad;vertical-align:-3px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.gb{width:19px;height:17px;border:0;background:transparent;border-radius:3px;cursor:pointer;font-size:11px;line-height:17px;padding:0;color:var(--dim);opacity:0;transition:opacity .15s}
+.row:hover .gb,.row.cur .gb{opacity:.85}.gb:hover{background:#3a3d41;opacity:1!important;color:#fff}
+.gb.set{opacity:1;color:#3fb950}.gb.x.set{color:#f85149}.gb.n.set{color:var(--link)}
+.tagline{font:11px var(--mono);margin-left:14px;color:#3fb950;opacity:.9}
+/* inline widgets in the code view */
+.wid{margin:4px 20px 6px 112px;font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+.bubble{background:#252526;border:1px solid #3c3c3c;border-left:3px solid #f85149;border-radius:4px;padding:8px 10px;max-width:560px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.bubble.note{border-left-color:var(--link)}
+.bubble .who{font-size:11px;color:var(--dim);margin-bottom:4px}
+.wid textarea,.ta{width:100%;min-height:52px;resize:vertical;background:#1e1e1e;color:var(--tx);border:1px solid #3c3c3c;border-radius:3px;padding:6px 8px;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;outline:none}
+.wid textarea:focus,.ta:focus{border-color:var(--ac)}
+.btnrow{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.b{background:#313131;border:1px solid #3c3c3c;border-radius:3px;padding:3px 11px;cursor:pointer;font-size:12.5px}
+.b:hover{background:#3c3c3c}
+.b.pri{background:var(--ac);border-color:var(--ac);color:#fff}.b.pri:hover{background:#1a85db}
+.b.ok{background:#238636;border-color:#2ea043;color:#fff}.b.no{border-color:#da3633;color:#ff8a80}
+.b .k{font-size:10.5px;opacity:.7;margin-left:5px}
+.b.flash{outline:2px solid #fff;outline-offset:1px}
+.hint{font-size:11.5px;color:var(--dim)}
+.decide{background:#252526;border:1px solid #3c3c3c;border-top:2px solid var(--ac);border-radius:4px;padding:8px 10px;max-width:720px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.decide .risk{color:var(--warn);font-size:12.5px;margin-bottom:6px}
+.decide .risk b{color:#e5c100}
+.hunkbar{display:flex;gap:6px;align-items:center;background:#252526;border:1px solid #3c3c3c;border-radius:4px;padding:5px 8px;max-width:720px;flex-wrap:wrap}
+.hunkbar input{flex:1;min-width:160px;background:#1e1e1e;border:1px solid #3c3c3c;color:var(--tx);border-radius:3px;padding:3px 7px;font:12px "Segoe UI",system-ui,sans-serif;outline:none}
+.hunkbar .st{font-size:11.5px;color:var(--dim);min-width:72px}
+.hunkbar.ok{border-color:#2ea043}.hunkbar.no{border-color:#da3633}
+.editbox{font:13px/var(--lh) var(--mono)!important;min-height:220px!important;white-space:pre;tab-size:4}
+/* syntax */
+.kw{color:#569cd6}.ty{color:#4ec9b0}.pp{color:#c586c0}.str{color:#ce9178}.num{color:#b5cea8}.cm{color:#6a9955}.fn{color:#dcdcaa}.mac{color:#4fc1ff}
+/* caption */
+#caption .lno{font:12px var(--mono);background:var(--ac);color:#fff;border-radius:3px;padding:1px 6px;flex:none}
+#caption .lno.risk{background:var(--warn);color:#1e1e1e}
+#caption .txt{flex:1;font-size:13.5px;line-height:1.4}
+#caption .txt.idle{color:var(--dim);font-size:12.5px}
+#caption .side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+#caption label{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer}
+#caption .txt.anim{animation:capin .35s ease-out}
+@keyframes capin{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+/* ---- chat ---- */
+#chathead .name{font-weight:600;color:var(--tx)}
+#ticker{margin-left:auto;display:flex;align-items:center;gap:6px;max-width:230px;border:1px solid #333;border-radius:11px;padding:2px 9px;background:#1f1f1f;cursor:pointer;font:11px var(--mono);letter-spacing:0;color:var(--dim);white-space:nowrap;overflow:hidden}
+#ticker:hover{border-color:#4a4a4a;color:var(--tx)}
+#ticker .dot{width:6px;height:6px;border-radius:50%;background:#555;flex:none}
+#ticker.busy .dot{background:var(--link);animation:pulse 1s ease-in-out infinite}
+#ticker.busy{color:var(--tx)}
+#ticker .t{overflow:hidden;text-overflow:ellipsis}
+#ticker .n{background:#333;border-radius:7px;padding:0 5px;font-size:10px}
+@keyframes pulse{50%{opacity:.3}}
+#chathead .ic{color:var(--dim);font-size:14px;letter-spacing:0}
+#peek{position:absolute;top:38px;right:8px;width:500px;max-width:calc(100vw - 80px);background:#252526;border:1px solid #454545;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.6);z-index:40;display:none;overflow:hidden}
+#peek.open{display:block;animation:capin .2s ease-out}
+#peek .pl{display:flex;gap:4px;padding:6px;border-bottom:1px solid #333;flex-wrap:wrap}
+#peek .pi{font:11px var(--mono);padding:2px 7px;border-radius:3px;cursor:pointer;color:var(--dim);border:1px solid transparent}
+#peek .pi.on{background:#04395e;color:#fff;border-color:var(--ac)}
+#peek .ph{padding:6px 10px;font-size:12px;color:var(--dim);display:flex;gap:8px}
+#peek .ph b{color:var(--tx);font-weight:600}
+#peek pre{margin:0;padding:6px 0 10px;font:12px/18px var(--mono);max-height:260px;overflow:auto;background:#1e1e1e}
+#peek pre .pr{display:flex}#peek pre .pn{width:44px;text-align:right;padding-right:12px;color:#6e7681;flex:none}
+#peek .pf{padding:5px 10px;font-size:11px;color:var(--dim);border-top:1px solid #333}
+.msg{max-width:100%;line-height:1.5;animation:capin .3s ease-out}
+.msg.user{align-self:flex-end;background:#2b2b2b;border:1px solid #363636;border-radius:8px;padding:7px 10px;max-width:88%}
+.msg code,.decide code,#caption code,#about code{font:12px var(--mono);background:#2a2a2a;padding:0 4px;border-radius:3px;color:#d7ba7d}
+.msg.sys{font-size:12px;color:var(--dim)}
+.msg.ok{color:#3fb950}
+.tool{font:11.5px var(--mono);color:var(--dim);display:flex;gap:6px;align-items:center;cursor:pointer;padding:1px 4px;border-radius:3px;animation:capin .3s ease-out}
+.tool:hover{background:#232323;color:var(--tx)}
+.tool .a{color:var(--link)}
+details.think{font-size:12px;color:var(--dim);border-left:2px solid #333;padding-left:8px}
+details.think summary{cursor:pointer;list-style:none}details.think summary::before{content:"▸ "}details.think[open] summary::before{content:"▾ "}
+details.think p{margin:4px 0 0;font-style:italic}
+.msg.fb{border-left:3px solid #f85149;background:#232323;padding:5px 9px;border-radius:0 6px 6px 0;font-size:12.5px;align-self:flex-end;max-width:88%}
+.np{margin:0 10px 8px;border:1px solid #333;border-radius:6px;background:#1f1f1f;padding:8px 10px;display:none}
+.np.on{display:block;animation:capin .3s ease-out}
+.np .top{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);letter-spacing:.04em}
+.np .top .live{color:#f85149;font-weight:600}.np .top .live.paused{color:var(--dim)}
+.np .ttlrow{font-size:13px;margin:3px 0 6px;color:var(--tx)}.np .ttlrow code{font:12.5px var(--mono);color:#dcdcaa}
+.np .bar{height:3px;background:#333;border-radius:2px;overflow:hidden}.np .bar i{display:block;height:100%;background:var(--ac);width:0;transition:width .3s}
+.np .tr{display:flex;align-items:center;gap:4px;margin-top:7px}
+.np .tr .b{padding:2px 9px}
+.np .tr .meta{margin-left:auto;font:11px var(--mono);color:var(--dim)}
+#composer .box{border:1px solid #3c3c3c;border-radius:6px;background:#1f1f1f;padding:6px 8px}
+#composer textarea{width:100%;border:0;background:transparent;color:var(--tx);resize:none;outline:none;font:13px "Segoe UI",system-ui,sans-serif;height:36px}
+#composer .opts{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--dim)}
+#composer .sel{border:1px solid transparent;border-radius:3px;padding:1px 6px;cursor:pointer;background:transparent;font-size:11.5px;color:var(--dim)}
+#composer .sel:hover{border-color:#3c3c3c;color:var(--tx)}
+#composer .sel.pair{color:var(--warn)}
+#composer .go{margin-left:auto}
+#composer .go.stop{background:#5a1d1d;border-color:#da3633;color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="title">
+    <span class="dots"><i></i><i></i><i></i></span>
+    <span class="ttl">dma.c — firmware — OMCode mock 4 · Live Theater</span>
+    <button class="mb play" id="btnPlay">▶ Play scenario</button>
+    <button class="mb" id="btnReset">Reset</button>
+    <button class="mb on" id="sp1" data-speed="1">1x</button>
+    <button class="mb" id="sp3" data-speed="3">3x</button>
+    <label title="Scripted decisions; any click of yours takes over"><input type="checkbox" id="autoDecide"> auto-decide</label>
+    <details id="about"><summary>About this variant ▾</summary><div class="note">
+      <b>Live Theater</b> — the proposal is <i>performed</i> in the real file instead of a side-bar box.
+      <ul>
+        <li>The editor enters focus mode: the file dims, an insertion area opens after <code>dma_init</code>, code types in line by line (skippable).</li>
+        <li>Each finished line gets its explanation in the caption bar plus gutter controls ✓ ✗ 💬. Object to a line and the agent rewinds and re-types rev 2, the changed line glowing.</li>
+        <li>Reads/greps only tick in the chat header; click the ticker (or a tool line) for a peek. The editor never moves for them.</li>
+        <li>The chat stays minimal: conversation + a “Now playing” card with transport controls.</li>
+        <li>Medium review afterwards reuses the focus style: each hunk appears in place with its decision bar.</li>
+      </ul>
+      Keys: <kbd>Space</kbd> next line / finish typing · <kbd>X</kbd> object · <kbd>C</kbd> comment · <kbd>S</kbd> skip to end · <kbd>K</kbd> keep-going toggle · <kbd>P</kbd> pause · <kbd>B</kbd> rewind · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> approve · <kbd>E</kbd> edit · <kbd>R</kbd> reject · <kbd>Esc</kbd> close.
+    </div></details>
+  </header>
+  <div id="main">
+    <nav id="act"><span class="on">⎘</span><span>⌕</span><span>⑂</span><span>▷</span><span>◫</span></nav>
+    <aside id="explorer"><h4>EXPLORER · FIRMWARE</h4><div class="tree" id="tree"></div></aside>
+    <section id="editor">
+      <div id="tabs"><div class="tab on"><span style="color:#519aba">C</span> dma.c <span class="peekdot" id="tabPeek" title="agent read this file — editor untouched">◉</span> <span style="color:var(--dim)">×</span></div><div class="tab"><span style="color:#cbcb41">M</span> Makefile</div></div>
+      <div id="crumbs">src › dma.c <span id="crumbFn"></span><span class="focus" id="focusTag">◆ LIVE PROPOSAL</span></div>
+      <div id="code"></div>
+      <div id="caption"></div>
+    </section>
+    <aside id="chat">
+      <div id="chathead"><span class="name">OMCODE</span><span style="color:var(--dim)">· pair</span>
+        <div id="ticker" title="Agent activity — click to peek (never moves the editor)"><span class="dot"></span><span class="t">idle</span><span class="n" id="tickN">0</span></div>
+        <span class="ic">＋</span><span class="ic">⋯</span></div>
+      <div id="peek"><div class="pl" id="peekList"></div><div class="ph" id="peekHead"></div><pre id="peekBody"></pre><div class="pf">Peek only — your editor and scroll position are untouched. <span class="kbd">Esc</span> closes.</div></div>
+      <div id="log"></div>
+      <div id="playing" class="np"><div class="top"><span class="live" id="npLive">● LIVE</span><span>NOW PLAYING</span><span id="npRev" style="margin-left:auto"></span></div>
+        <div class="ttlrow" id="npTitle"></div><div class="bar"><i id="npBar"></i></div>
+        <div class="tr"><button class="b" id="tpBack" title="Rewind (B)">⏮</button><button class="b" id="tpPlay" title="Pause / resume (P)">⏯</button><button class="b" id="tpNext" title="Next line (Space)">⏭</button><button class="b" id="npSp1">1x</button><button class="b" id="npSp3">3x</button><span class="meta" id="npMeta"></span></div></div>
+      <div id="composer"><div class="box"><textarea id="prompt" placeholder="Ask omc…  ( / for commands, @ to mention files )"></textarea>
+        <div class="opts"><button class="sel" title="Attach">📎</button><button class="sel">Opus 4.x ▾</button><button class="sel">thinking: high ▾</button><button class="sel pair">Pair: High ▾</button><span class="hint">/ commands</span><button class="b pri go" id="goBtn">Send</button></div></div></div>
+    </aside>
+  </div>
+  <footer id="status">
+    <span>⎇ main</span><span>⊘ 0 △ 0</span><span class="sp"></span>
+    <span>Opus 4.x · high</span><span class="pair">Pair: High</span><span>~/core/firmware</span><span id="ctx">18% (36k/200k)</span><span id="cost">$0.42</span>
+  </footer>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const md = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- scenario data ---------- */
+const ORIG = [
+  '#include "dma.h"', '#include "board/stm32h7.h"', '',
+  'DMA_RING_SECTION dma_desc_t g_ring[DMA_RING_LEN];', 'volatile uint32_t g_head, g_tail;', '',
+  'void dma_init(void)', '{', '    g_head = g_tail = 0u;', '}', '',
+  'void dma_start(const dma_desc_t *d)', '{', '    DMA1_S0->PAR  = d->src;', '    DMA1_S0->M0AR = d->dst;',
+  '    DMA1_S0->NDTR = d->len;', '    DMA1_S0->CR  |= DMA_SxCR_EN;', '}', '',
+  '/* ISR: DMA1 stream 0 transfer complete */', 'void DMA1_S0_IRQHandler(void)', '{',
+  '    if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)',
+  '        dma_desc_free(&g_ring[g_tail & (DMA_RING_LEN - 1u)]);', '}'
+];
+const INSERT_AT = 11; // after dma_init + blank line
+const P1_REV1 = [
+  ['dma_desc_t *dma_desc_alloc(void)', 'Returns a pointer into the static ring; no allocation, safe in thread context.'],
+  ['{', ''],
+  ['    uint32_t head = g_head;', 'Snapshot the producer index once; only this thread writes g_head, so a plain read is enough.'],
+  ['    if (head - g_tail >= DMA_RING_LEN)', 'Unsigned subtraction stays correct across 2^32 wrap; equals the number of in-flight descriptors.'],
+  ['        return NULL;', 'Ring full: the caller must back off; we never block in this path.'],
+  ['    dma_desc_t *d = &g_ring[head & (DMA_RING_LEN - 1u)];', 'Power-of-two mask instead of modulo: one AND, no division on Cortex-M7.'],
+  ['    d->flags = DMA_F_OWNED;', 'Mark ownership before publishing so the ISR never sees a half-initialised slot.'],
+  ['    g_head = head + 1u;', 'Publish. On M7 this store is ordered after the flag store for normal memory; see note on barriers.'],
+  ['    return d;', ''],
+  ['}', '']
+].map(([t, e]) => ({ t, e }));
+const P1_REV2 = P1_REV1.slice(0, 7).concat([{ t: '    __DMB();                        /* order flag store before publish */', e: 'Data memory barrier: the ISR on the other bus master must observe OWNED before it can observe the new head.', chg: true }], P1_REV1.slice(7));
+const PROPS = [
+  { name: 'dma_desc_alloc', revs: [P1_REV1, P1_REV2], autoObject: 7,
+    risk: '<b>Risk:</b> Assumes single producer. If two threads can call this, it needs LDREX/STREX or a critical section. <b>Missing:</b> a <code>__DMB()</code> between L7 and L8 if <code>g_ring</code> is in a non-cacheable/device region.',
+    risk2: '<b>Rev 2:</b> barrier added between flag store and publish. Still assumes a single producer thread.',
+    objection: 'L8 needs a __DMB() before the publish — g_ring is in SRAM2, which this board maps non-cacheable.',
+    reply: 'Right — SRAM2 is mapped non-cacheable here, so I\'ll add the barrier.' },
+  { name: 'dma_desc_free', revs: [[
+      { t: 'void dma_desc_free(dma_desc_t *d)', e: 'Called from the ISR after the transfer completes.' }, { t: '{', e: '' },
+      { t: '    d->flags = 0u;', e: 'Clear ownership first; the slot is reusable once tail moves past it.' },
+      { t: '    g_tail++;', e: 'Only the ISR advances g_tail (single consumer), so ++ on the volatile is safe here.' }, { t: '}', e: '' }]],
+    risk: '<b>Note:</b> ISR-only. Never call from thread context — it would race the consumer index.' }
+];
+const DMA_H = ['#pragma once', '#include <stdint.h>', '', '#define DMA_RING_LEN 32u /* power of two */', '', '#define DMA_F_OWNED  0x0001u',
+  '#define DMA_F_EOT    0x0002u', '', 'typedef struct dma_desc {', '    uint32_t src, dst;', '    uint16_t len;', '    uint16_t flags; /* DMA_F_OWNED, DMA_F_EOT */',
+  '} dma_desc_t;', '', 'extern dma_desc_t g_ring[DMA_RING_LEN];', 'extern volatile uint32_t g_head, g_tail;', '',
+  'void dma_init(void);', 'void dma_start(const dma_desc_t *d);'].map((t, i) => [i + 1, t]);
+const BOARD_H = ['/* ---- memory map ---- */', '#define SRAM1_BASE 0x30000000u', '#define SRAM2_BASE 0x30020000u', '#define SRAM3_BASE 0x30040000u', '',
+  '/* MPU region 3: SRAM2, non-cacheable, shareable (DMA buffers) */', '#define DMA_RING_SECTION __attribute__((section(".sram2")))', '',
+  '#define DMA1_S0   ((DMA_Stream_TypeDef *)0x40020010u)'].map((t, i) => [120 + i, t]);
+const STEPS = [ // agent tool calls shown only in the ticker / peek
+  { kind: 'read', label: 'read include/dma.h', path: 'include/dma.h', range: '1-40', file: 'include/dma.h', lines: DMA_H },
+  { kind: 'read', label: 'read src/dma.c', path: 'src/dma.c', range: '1-25', file: 'src/dma.c', lines: ORIG.map((t, i) => [i + 1, t]), note: 'already open — focus and scroll kept' },
+  { kind: 'grep', label: 'grep DMA_F_OWNED', path: 'DMA_F_OWNED', range: '3 hits', lines: [['include/dma.h:6', '#define DMA_F_OWNED  0x0001u'], ['src/dma.c:23', '    if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)'], ['src/isr.c:44', '        if (desc->flags & DMA_F_OWNED) dma_complete(desc);']] },
+  { kind: 'read', label: 'read board/stm32h7.h', path: 'board/stm32h7.h', range: '120-140', file: 'board/stm32h7.h', lines: BOARD_H }
+];
+const TREE = [['▾ firmware', 0], ['▾ board', 1], ['stm32h7.h', 2, 'board/stm32h7.h'], ['▾ include', 1], ['dma.h', 2, 'include/dma.h'],
+  ['▾ src', 1], ['dma.c', 2, 'src/dma.c'], ['isr.c', 2, 'src/isr.c'], ['main.c', 2], ['Makefile', 1], ['linker.ld', 1]];
+
+/* ---------- tiny C highlighter ---------- */
+const KW = new Set('void return if else for while const volatile static extern typedef struct sizeof unsigned NULL'.split(' '));
+const TY = new Set('uint32_t uint16_t uint8_t int char dma_desc_t DMA_Stream_TypeDef'.split(' '));
+const TOK = /(\/\*.*?(?:\*\/|$)|\/\/.*$)|("(?:[^"\\]|\\.)*"?|<[\w./]+>)|(\b0x[0-9a-fA-F]+u?\b|\b\d+u?\b)|([A-Za-z_]\w*)|([^A-Za-z_\d"\/<]+|.)/g;
+function hlPart(s, pre) {
+  let out = '', m; TOK.lastIndex = 0;
+  while ((m = TOK.exec(s))) {
+    const [w, cm, str, num, id] = m;
+    if (cm) out += `<span class="cm">${esc(cm)}</span>`;
+    else if (str && (pre || str[0] === '"')) out += `<span class="str">${esc(str)}</span>`;
+    else if (num) out += `<span class="num">${num}</span>`;
+    else if (id) {
+      const cls = KW.has(id) ? 'kw' : TY.has(id) ? 'ty' : /^\s*\(/.test(s.slice(TOK.lastIndex)) ? 'fn' : /^[A-Z][A-Z0-9_]+$/.test(id) ? 'mac' : '';
+      out += cls ? `<span class="${cls}">${id}</span>` : id;
+    } else out += esc(w);
+  }
+  return out;
+}
+function hl(s) {
+  const m = /^(\s*#\s*\w+)(.*)$/.exec(s);
+  return m ? `<span class="pp">${esc(m[1])}</span>${hlPart(m[2], true)}` : hlPart(s, false);
+}
+$('#tree').innerHTML = TREE.map(([n, d, p]) => `<div style="--d:${d}" ${p ? `data-p="${p}"` : ''} class="${p === 'src/dma.c' ? 'sel' : ''}">${/\.[ch]$/.test(n) ? `<span style="color:${/\.c$/.test(n) ? '#519aba' : '#a074c4'}">${/\.c$/.test(n) ? 'C' : 'h'}</span>` : ''}${n}${p ? '<span class="eye" title="agent is reading">◉</span>' : ''}</div>`).join('');
+
+/* ---------- state ---------- */
+const S = {};
+function freshState() {
+  Object.assign(S, {
+    base: ORIG.map(t => ({ t, k: '' })), focus: false, prop: null, review: null, hover: -1,
+    keepGoing: true, paused: false, auto: $('#autoDecide').checked, busy: false, final: false, approved: [], stepsDone: 0
+  });
+}
+
+/* ---------- editor rendering ---------- */
+const code = $('#code');
+function ctlHtml(i, pr) {
+  const m = pr.marks[i] || '';
+  return `<button class="gb ok ${m === 'ok' ? 'set' : ''}" data-act="ok" title="Looks right">✓</button>` +
+    `<button class="gb x ${m === 'obj' ? 'set' : ''}" data-act="obj" title="Object to this line (X)">✗</button>` +
+    `<button class="gb n ${pr.notes[i] ? 'set' : ''}" data-act="note" title="Comment on this line (C)">💬</button>`;
+}
+function bubbleHtml(pr) {
+  const b = pr.bubble, obj = b.kind === 'obj';
+  return `<div class="bubble ${obj ? '' : 'note'}"><div class="who">${obj ? '✗ Objection' : '💬 Comment'} on L${b.line + 1} — ${obj ? 'the agent rewinds and re-proposes' : 'sent with your decision'}</div>` +
+    `<textarea id="bubbleTa" data-keep placeholder="${obj ? 'What is wrong with this line?' : 'Note for the agent…'}"></textarea>` +
+    `<div class="btnrow"><button class="b pri" data-act="bubbleSend">Send</button><button class="b" data-act="bubbleCancel">Cancel</button><span class="hint">Ctrl+Enter send · Esc cancel</span></div></div>`;
+}
+function barHtml(pr) {
+  const p = pr.p;
+  if (pr.bar === 'edit') return `<div class="decide"><div class="hint" style="margin-bottom:6px">Editing ${p.name} rev ${pr.rev} — your version is what gets written.</div>` +
+    `<textarea id="editTa" class="editbox" data-keep spellcheck="false">${esc(pr.lines.map(l => l.t).join('\n'))}</textarea>` +
+    `<div class="btnrow"><button class="b ok" data-act="approveEdited">Approve edited</button><button class="b" data-act="editCancel">Cancel</button></div></div>`;
+  const risk = `<div class="risk">${pr.rev > 1 && p.risk2 ? p.risk2 : p.risk}</div>`;
+  const rej = pr.bar === 'reject' ? `<textarea id="rejectTa" data-keep placeholder="Why reject? The agent re-proposes from your feedback."></textarea>` +
+    `<div class="btnrow"><button class="b pri" data-act="rejectSend">Send</button><button class="b" data-act="rejectCancel">Cancel</button></div>` : '';
+  return `<div class="decide">${risk}<div class="btnrow">` +
+    `<button class="b ok" data-act="approve">Approve<span class="k">Ctrl+Enter</span></button>` +
+    `<button class="b" data-act="edit">Edit<span class="k">E</span></button>` +
+    `<button class="b no" data-act="reject">Reject<span class="k">R</span></button>` +
+    `<button class="b" data-act="rewind">⏮ Rewind<span class="k">B</span></button>` +
+    `<span class="hint">${p.name} · rev ${pr.rev} · ${pr.lines.length} lines</span></div>${rej}</div>`;
+}
+function propItems() {
+  const pr = S.prop, out = [];
+  if (pr.bar === 'edit') { out.push({ wid: barHtml(pr) }); return out; }
+  pr.lines.forEach((l, i) => {
+    if (i > pr.cur) return;
+    const typing = i === pr.cur && !pr.lineDone;
+    out.push({ t: typing ? l.t.slice(0, pr.partial) : l.t, caret: typing, id: 'pl' + i, ctl: typing ? null : i, tag: l.chg && pr.rev > 1 && !typing ? '◆ new in rev ' + pr.rev : '',
+      cls: 'new' + (i === pr.cur ? ' cur' : '') + (l.chg && pr.rev > 1 ? ' chg' : '') + (pr.marks[i] === 'obj' ? ' objected' : '') });
+    if (pr.bubble && pr.bubble.line === i) out.push({ wid: bubbleHtml(pr) });
+    else if (pr.notes[i]) out.push({ wid: `<div class="bubble note"><div class="who">💬 your note on L${i + 1}</div>${esc(pr.notes[i])}</div>` });
+  });
+  if (pr.bar) out.push({ wid: barHtml(pr) });
+  out.push({ t: '', cls: 'new' });
+  return out;
+}
+function rowHtml(it, n) {
+  return `<div class="row ${it.cls || ''}"${it.id ? ` id="${it.id}"` : ''}${it.ctl != null ? ` data-i="${it.ctl}"` : ''}>` +
+    `<span class="g">${it.ctl != null ? ctlHtml(it.ctl, S.prop) : ''}</span><span class="ln">${n}</span>` +
+    `<span class="c">${hl(it.t)}${it.caret ? '<span class="caret"></span>' : ''}${it.tag ? `<span class="tagline">${it.tag}</span>` : ''}</span></div>`;
+}
+function renderCode() {
+  const keep = {}, act = document.activeElement;
+  code.querySelectorAll('[data-keep]').forEach(el => { keep[el.id] = el.value; });
+  const focusId = act && act.closest && act.closest('#code') ? act.id : null;
+  let items = [];
+  if (S.review) items = reviewItems();
+  else {
+    const pr = S.prop, dim = S.focus ? ' dim' : '';
+    S.base.forEach((b, i) => {
+      if (pr && i === pr.insertAt) items.push(...propItems());
+      items.push({ t: b.t, cls: (b.k || '') + dim });
+    });
+    if (pr && pr.insertAt >= S.base.length) items.push(...propItems());
+  }
+  let n = 0;
+  code.innerHTML = items.map(it => it.wid ? `<div class="wid">${it.wid}</div>` : rowHtml(it, it.del ? '' : ++n)).join('');
+  code.classList.toggle('focus', S.focus);
+  code.querySelectorAll('[data-keep]').forEach(el => { if (keep[el.id] != null) el.value = keep[el.id]; });
+  if (focusId && document.getElementById(focusId)) document.getElementById(focusId).focus();
+  $('#focusTag').classList.toggle('on', S.focus);
+  $('#focusTag').textContent = S.review ? '◆ HUNK REVIEW' : '◆ LIVE PROPOSAL';
+  $('#crumbFn').textContent = S.prop ? '› ' + S.prop.p.name + '()' : S.review ? '› write review' : '';
+}
+function updateTyping() { // cheap per-char update, avoids re-rendering widgets
+  const pr = S.prop, el = document.querySelector('#pl' + pr.cur + ' .c');
+  if (!el) return renderCode();
+  el.innerHTML = hl(pr.lines[pr.cur].t.slice(0, pr.partial)) + '<span class="caret"></span>';
+}
+function scrollToEl(el) {
+  if (!el) return;
+  const top = el.offsetTop, h = code.clientHeight;
+  if (top < code.scrollTop + 40 || top + el.offsetHeight > code.scrollTop + h - 60)
+    code.scrollTo({ top: Math.max(0, top - h * 0.35), behavior: REDUCED ? 'auto' : 'smooth' });
+}
+
+/* ---------- Medium hunk review (same focus style) ---------- */
+const MEMSET = '    memset(g_ring, 0, sizeof g_ring);';
+function hunkBar(h, i) {
+  const lbl = { pending: 'needs you', ok: '✓ approved', no: '✗ rejected' }[h.state];
+  return `<div class="hunkbar ${h.state}"><span class="st">Hunk ${i + 1}/2 · ${lbl}</span>` +
+    `<button class="b ok" data-act="hOk" data-h="${i}">Approve</button><button class="b no" data-act="hNo" data-h="${i}">Reject</button>` +
+    `<input id="hc${i}" data-keep data-h="${i}" placeholder="comment for the agent (optional)"><span class="hint">${h.why}</span></div>`;
+}
+function reviewItems() {
+  const R = S.review, [h1, h2] = R.hunks, out = [], ctx = t => out.push({ t, cls: 'dim' });
+  const hc = h => (h.state === 'no' ? ' rej' : '') + (h.fresh ? ' reveal' : '');
+  if (h1.visible) { out.push({ t: '#include <string.h>', cls: 'add' + hc(h1) }); out.push({ wid: hunkBar(h1, 0) }); }
+  ORIG.slice(0, 8).forEach(ctx);
+  if (h2.visible) {
+    out.push({ t: ORIG[8], cls: 'del' + hc(h2), del: true });
+    [MEMSET, ORIG[8]].forEach(t => out.push({ t, cls: 'add' + hc(h2) }));
+    out.push({ wid: hunkBar(h2, 1) });
+  } else ctx(ORIG[8]);
+  ORIG.slice(9, 11).forEach(ctx);
+  S.approved.forEach(f => {
+    f.lines.forEach((t, j) => out.push({ t, cls: 'auto' + (R.autoShown ? '' : ' dim'), tag: j === 0 ? `✓ auto-approved — matches approved proposal (rev ${f.rev}${f.edited ? ', your edit' : ''})` : '' }));
+    out.push({ t: '', cls: 'dim' });
+  });
+  ORIG.slice(11).forEach(ctx);
+  return out;
+}
+function finalLines() {
+  const [h1, h2] = S.review.hunks, F = t => ({ t, k: 'fresh' }), out = [];
+  if (h1.state === 'ok') out.push(F('#include <string.h>'));
+  ORIG.slice(0, 8).forEach(t => out.push({ t, k: '' }));
+  if (h2.state === 'ok') out.push(F(MEMSET));
+  ORIG.slice(8, 11).forEach(t => out.push({ t, k: '' }));
+  S.approved.forEach(f => { f.lines.forEach(t => out.push(F(t))); out.push({ t: '', k: '' }); });
+  ORIG.slice(11).forEach(t => out.push({ t, k: '' }));
+  return out;
+}
+
+/* ---------- caption bar ---------- */
+let lastCapKey = '';
+function renderCaption() {
+  const c = $('#caption'), pr = S.prop;
+  let badge = '', txt = '', side = '', key;
+  if (S.review) {
+    const pend = S.review.hunks.filter(h => h.visible && h.state === 'pending').length;
+    badge = '<span class="lno risk">MEDIUM</span>';
+    txt = `Write arrived for <code>src/dma.c</code>. Function hunks matching your approved proposals were auto-approved; <b>${pend} uncovered hunk${pend === 1 ? '' : 's'}</b> still need${pend === 1 ? 's' : ''} you.`;
+    side = `<div class="btnrow" style="margin:0"><button class="b ok" data-act="hAllOk">Approve all</button><button class="b no" data-act="hAllNo">Reject all</button><button class="b pri" data-act="hSubmit">Submit</button></div><span class="hint">per-hunk Approve / Reject + comment, then Submit</span>`;
+    key = 'rv' + pend;
+  } else if (pr) {
+    const i = S.hover >= 0 ? S.hover : pr.capIdx;
+    const l = pr.lines[i];
+    if (pr.bar && S.hover < 0) { badge = '<span class="lno risk">RISK</span>'; txt = pr.rev > 1 && pr.p.risk2 ? pr.p.risk2 : pr.p.risk; }
+    else if (l && l.e) { badge = `<span class="lno">L${i + 1}</span>`; txt = md(l.e); }
+    else if (i < 0) { badge = '<span class="lno">…</span>'; txt = `Writing <code>${pr.p.name}</code> rev ${pr.rev} — each line's explanation appears here as it lands.`; }
+    else { badge = `<span class="lno">L${i + 1}</span>`; txt = '<span style="color:var(--dim)">(structural line — no explanation)</span>'; }
+    side = `<label><input type="checkbox" id="keepGo" ${S.keepGoing ? 'checked' : ''}> keep going unless I object</label>` +
+      `<span class="hint"><span class="kbd">Space</span> next · <span class="kbd">X</span> object · <span class="kbd">C</span> comment · <span class="kbd">S</span> skip to end</span>`;
+    key = 'p' + pr.rev + ':' + i + ':' + !!pr.bar + S.hover;
+  } else {
+    txt = S.final ? 'Done — the editor shows the written file. Changed lines fade in green.' : 'Live Theater — when the agent proposes code it is performed right here, line by line, with each explanation in this caption bar. Reads never move the editor.';
+    key = 'idle' + S.final;
+    return setCap(c, `<div class="txt idle">${txt}</div><div class="side"><span class="hint">Press <b>▶ Play scenario</b></span></div>`, key);
+  }
+  setCap(c, `${badge}<div class="txt">${txt}</div><div class="side">${side}</div>`, key);
+}
+function setCap(c, html, key) {
+  c.innerHTML = html;
+  const t = c.querySelector('.txt');
+  if (t && key !== lastCapKey && !REDUCED) t.classList.add('anim');
+  lastCapKey = key;
+}
+function render() { renderCode(); renderCaption(); renderNP(); }
+function renderNP() {
+  const np = $('#playing'), pr = S.prop, R = S.review;
+  np.classList.toggle('on', !!(pr || R));
+  if (!pr && !R) return;
+  const waiting = pr ? !!pr.bar || !!pr.bubble : R.hunks.some(h => h.visible && h.state === 'pending');
+  const live = $('#npLive');
+  live.textContent = S.paused ? '❚❚ PAUSED' : waiting ? '■ YOUR TURN' : '● LIVE';
+  live.classList.toggle('paused', S.paused || waiting);
+  if (pr) {
+    $('#npTitle').innerHTML = `Now playing: <code>${pr.p.name}</code> (${pr.idx + 1}/2)`;
+    $('#npRev').textContent = 'rev ' + pr.rev;
+    $('#npBar').style.width = ((pr.cur + (pr.lineDone ? 1 : 0)) / pr.lines.length * 100) + '%';
+    $('#npMeta').textContent = `L${Math.max(0, pr.cur) + 1}/${pr.lines.length} · ${S.keepGoing ? 'auto' : 'manual'}`;
+  } else {
+    const done = R.hunks.filter(h => h.state !== 'pending').length;
+    $('#npTitle').innerHTML = 'Now playing: <code>write src/dma.c</code> (review)';
+    $('#npRev').textContent = 'Medium';
+    $('#npBar').style.width = (done / 2 * 100) + '%';
+    $('#npMeta').textContent = `hunks ${done}/2 decided`;
+  }
+  ['1', '3'].forEach(s => $('#npSp' + s).classList.toggle('pri', speed == s));
+}
+
+/* ---------- chat, ticker, peek ---------- */
+const log = $('#log');
+function addMsg(cls, html) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls; d.innerHTML = html;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  return d;
+}
+async function stream(text) {
+  const d = addMsg('', '');
+  const words = text.split(/(\s+)/);
+  let acc = '';
+  for (const w of words) {
+    acc += w; d.innerHTML = md(acc);
+    log.scrollTop = log.scrollHeight;
+    if (!REDUCED && w.trim()) await sleep(38);
+  }
+  return d;
+}
+function addTool(i) {
+  const s = STEPS[i], d = document.createElement('div');
+  d.className = 'tool'; d.dataset.step = i;
+  d.innerHTML = `<span class="a">${s.kind === 'grep' ? '⌕ grep' : '◉ read'}</span> ${esc(s.path)} <span>${esc(s.range)}</span><span style="margin-left:auto">peek ›</span>`;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+function setTicker(text, busy) {
+  $('#ticker .t').textContent = text;
+  $('#ticker').classList.toggle('busy', !!busy);
+  $('#tickN').textContent = S.stepsDone;
+}
+function markReading(path, on) {
+  document.querySelectorAll('#tree [data-p]').forEach(el => el.classList.toggle('reading', on && el.dataset.p === path));
+  $('#tabPeek').classList.toggle('on', on && path === 'src/dma.c');
+}
+let peekSel = -1;
+function openPeek(i) {
+  if (!S.stepsDone) { $('#peekList').innerHTML = ''; $('#peekHead').textContent = 'No agent reads yet.'; $('#peekBody').innerHTML = ''; $('#peek').classList.add('open'); return; }
+  peekSel = i == null ? S.stepsDone - 1 : i;
+  const s = STEPS[peekSel];
+  $('#peekList').innerHTML = STEPS.slice(0, S.stepsDone).map((t, j) => `<span class="pi ${j === peekSel ? 'on' : ''}" data-peek="${j}">${esc(t.label)}</span>`).join('');
+  $('#peekHead').innerHTML = `<b>${esc(s.kind === 'grep' ? 'grep "' + s.path + '"' : s.path)}</b><span>${esc(s.range)}</span>${s.note ? `<span style="color:var(--warn)">${esc(s.note)}</span>` : ''}`;
+  $('#peekBody').innerHTML = s.lines.map(([n, t]) => `<div class="pr"><span class="pn" style="${s.kind === 'grep' ? 'width:120px;color:var(--link)' : ''}">${esc(String(n))}</span><span>${hl(t)}</span></div>`).join('');
+  $('#peek').classList.add('open');
+}
+function closePeek() { $('#peek').classList.remove('open'); }
+
+/* ---------- engine primitives ---------- */
+const CANCEL = { cancel: true };
+let gen = 0, speed = 1;
+const tick = () => new Promise(r => setTimeout(r, 30));
+async function sleep(ms, wakeIf, ignoreHold) { // honours speed, pause, held widgets (unless ignoreHold), reset
+  const g = gen; let t = 0;
+  while (t < ms) {
+    await tick();
+    if (g !== gen) throw CANCEL;
+    if (wakeIf && wakeIf()) return true;
+    if (!S.paused && (ignoreHold || !held())) t += 30 * speed;
+  }
+  return false;
+}
+async function until(cond) { const g = gen; while (!cond()) { await tick(); if (g !== gen) throw CANCEL; } }
+const held = () => !!(S.prop && (S.prop.bubble || S.prop.bar === 'edit' || S.prop.bar === 'reject'));
+function setBusy(b) {
+  S.busy = b;
+  const g = $('#goBtn'); g.textContent = b ? '■ Stop' : 'Send'; g.classList.toggle('stop', b); g.classList.toggle('pri', !b);
+}
+function bump(ctxPct, k, cost) { $('#ctx').textContent = `${ctxPct}% (${k}k/200k)`; $('#cost').textContent = '$' + cost.toFixed(2); }
+// autopilot: scripted "user" acts after a delay unless the real user already acted
+function autoAct(ms, fn) {
+  const g = gen;
+  sleep(ms, null, true).then(() => { if (g === gen && S.auto) return fn(); }).catch(() => {});
+}
+function flashClick(sel) {
+  const b = code.querySelector(sel) || document.querySelector(sel);
+  if (!b) return;
+  b.classList.add('flash');
+  setTimeout(() => { b.classList.remove('flash'); b.click(); }, REDUCED ? 0 : 450);
+}
+async function autoType(ta, text) {
+  for (let i = 1; i <= text.length; i++) { ta.value = text.slice(0, i); if (!REDUCED) await sleep(14, null, true); }
+}
+
+/* ---------- live proposal player ---------- */
+async function typeFunction(pr) {
+  pr.bar = null; pr.marks = {}; pr.skipAll = false; pr.rewind = false; pr.next = false; pr.capIdx = -1;
+  const stop = () => pr.objection || pr.rewind;
+  for (let i = 0; i < pr.lines.length; i++) {
+    const t = pr.lines[i].t;
+    pr.cur = i; pr.partial = 0; pr.lineDone = false; pr.skipLine = false;
+    renderCode(); renderNP(); scrollToEl(document.getElementById('pl' + i));
+    while (!REDUCED && !pr.skipAll && pr.partial < t.length) {
+      if (pr.skipLine) break;
+      await sleep(24);
+      if (stop()) break;
+      pr.partial = Math.min(t.length, pr.partial + (t[pr.partial] === ' ' ? 4 : 1));
+      updateTyping();
+    }
+    if (pr.rewind) return 'rewind';
+    pr.partial = t.length; pr.lineDone = true; pr.capIdx = i;
+    render();
+    if (S.auto && pr.rev === 1 && pr.p.autoObject === i && !pr.autoObjected) { pr.autoObjected = true; await autoObject(pr, i); }
+    if (pr.skipAll && !stop()) { await sleep(REDUCED ? 0 : 40); continue; }
+    const go = () => pr.next || pr.objection || pr.rewind || pr.skipAll;
+    if (S.keepGoing) await sleep(pr.lines[i].e ? 1700 : 300, () => go() || !S.keepGoing);
+    if (!go() && !S.keepGoing) await until(() => go() || S.keepGoing);
+    await until(() => !held() || pr.objection); // bubble open → wait
+    pr.next = false;
+    if (pr.objection) return 'object';
+    if (pr.rewind) return 'rewind';
+  }
+  return 'done';
+}
+async function erase(pr) {
+  pr.lineDone = true; pr.bar = null;
+  while (pr.cur >= 0) { pr.cur--; renderCode(); if (!REDUCED) await sleep(45, null, true); }
+}
+async function feedback(pr, text, line) {
+  addMsg('fb', `${line != null ? `<b>L${line + 1}</b> · ` : ''}${md(text)}`);
+  render();
+  await sleep(700, null, true);
+  await stream(pr.p.reply && pr.rev === 1 ? pr.p.reply : `Got it — reworking \`${pr.p.name}\` with your note.`);
+  await erase(pr);
+  pr.rev++;
+  pr.lines = pr.p.revs[Math.min(pr.rev, pr.p.revs.length) - 1];
+  pr.objection = null; pr.notes = {};
+  addMsg('sys', `↻ re-proposing <code>${pr.p.name}</code> rev ${pr.rev}${pr.lines.some(l => l.chg) ? ' — the changed line glows' : ''}`);
+  bump(pr.idx ? 24 : 21, pr.idx ? 48 : 42, pr.idx ? 0.55 : 0.49);
+}
+async function autoObject(pr, i) {
+  await sleep(800, null, true);
+  if (!S.auto) return;
+  openBubble(i, 'obj');
+  await autoType($('#bubbleTa'), pr.p.objection);
+  await sleep(400, null, true);
+  if (S.auto && pr.bubble) flashClick('[data-act=bubbleSend]');
+}
+function openBubble(i, kind) {
+  const pr = S.prop;
+  if (!pr || i < 0 || i > pr.cur || pr.bar) return;
+  if (i === pr.cur && !pr.lineDone) { pr.partial = pr.lines[i].t.length; pr.lineDone = true; }
+  pr.bubble = { line: i, kind };
+  if (kind === 'obj') pr.marks[i] = 'obj';
+  render();
+  const ta = $('#bubbleTa'); ta.focus(); scrollToEl(ta.closest('.wid'));
+}
+function scheduleAuto(pr) {
+  if (pr.p.autoObject != null && pr.rev === 1) { // reached the end without the scripted objection: reject instead
+    autoAct(1400, async () => {
+      flashClick('[data-act=reject]');
+      await sleep(600, null, true);
+      const ta = $('#rejectTa'); if (!ta || !S.auto) return;
+      await autoType(ta, pr.p.objection); flashClick('[data-act=rejectSend]');
+    });
+  } else autoAct(1900, () => flashClick('[data-act=approve]'));
+}
+async function playProposal(idx) {
+  const p = PROPS[idx];
+  const offset = S.approved.reduce((a, f) => a + f.lines.length + 1, 0);
+  const pr = S.prop = { p, idx, rev: 1, lines: p.revs[0], insertAt: INSERT_AT + offset, cur: -1, partial: 0, lineDone: false,
+    capIdx: -1, marks: {}, notes: {}, bubble: null, bar: null, objection: null, decision: null };
+  S.focus = true; S.hover = -1;
+  render();
+  for (;;) {
+    const r = await typeFunction(pr);
+    if (r === 'object') { await feedback(pr, pr.objection.text, pr.objection.line); continue; }
+    if (r === 'rewind') { await erase(pr); continue; }
+    pr.bar = 'decide'; pr.decision = null; render();
+    scrollToEl(code.querySelector('.decide'));
+    if (S.auto) scheduleAuto(pr);
+    await until(() => pr.decision);
+    const d = pr.decision;
+    if (d.type === 'rewind') { await erase(pr); continue; }
+    if (d.type === 'reject') { pr.bar = null; await feedback(pr, d.text, null); continue; }
+    const lines = d.edited || pr.lines.map(l => l.t);
+    const notes = Object.entries(pr.notes);
+    S.approved.push({ name: p.name, rev: pr.rev, lines, edited: !!d.edited });
+    S.base.splice(pr.insertAt, 0, ...lines.map(t => ({ t, k: 'appr' })), { t: '', k: 'appr' });
+    addMsg('ok', `✓ Approved <code>${p.name}</code> rev ${pr.rev}${d.edited ? ' (your edit)' : ''}` +
+      (notes.length ? `<div class="hint">${notes.map(([i, n]) => `💬 L${+i + 1}: ${esc(n)}`).join('<br>')}</div>` : ''));
+    S.prop = null; S.focus = false; S.hover = -1;
+    render();
+    return;
+  }
+}
+
+/* ---------- scenario ---------- */
+const USER_MSG = 'Add a descriptor allocator to the DMA ring. No heap, no locks — this runs in the ISR. Explain every line.';
+async function toolStep(i) {
+  const s = STEPS[i];
+  S.stepsDone = i + 1;
+  setTicker(`${s.kind === 'grep' ? 'grep ' + s.path : 'reading ' + s.path} …`, true);
+  if (s.file) markReading(s.file, true);
+  addTool(i);
+  if ($('#peek').classList.contains('open')) openPeek(i);
+  await sleep(1000);
+  markReading(s.file, false);
+  setTicker(`${s.label} ${s.range} ✓`, false);
+  await sleep(250);
+}
+async function run() {
+  setBusy(true);
+  addMsg('user', md(USER_MSG));
+  await sleep(700);
+  const th = addMsg('', '<details class="think"><summary>Thinking…</summary><p>The ring lives in SRAM2 and the ISR owns the tail. I need a lock-free allocator over a fixed pool; check the descriptor layout first.</p></details>');
+  await sleep(1300);
+  th.querySelector('summary').textContent = 'Thought for 4s';
+  for (let i = 0; i < STEPS.length; i++) await toolStep(i);
+  setTicker(`${STEPS.length} reads · last: board/stm32h7.h`, false);
+  bump(19, 38, 0.45);
+  await stream('The ring is a power-of-two array with a single producer (thread) and single consumer (ISR). I\'ll add `dma_desc_alloc()` that claims the next free slot with a head/tail compare, no locks needed for SPSC. Proposing it first.');
+  await sleep(500);
+  await playProposal(0);
+  await sleep(600);
+  await stream('Now the consumer side, called from the ISR.');
+  await playProposal(1);
+  await sleep(500);
+  await review();
+  const [h1, h2] = S.review.hunks;
+  addMsg('sys', `Review submitted · include ${h1.state === 'ok' ? '✓' : '✗'} · dma_init ${h2.state === 'ok' ? '✓' : '✗'}` +
+    S.review.hunks.map((h, i) => h.comment ? `<br>💬 hunk ${i + 1}: ${esc(h.comment)}` : '').join(''));
+  S.base = finalLines(); S.review = null; S.focus = false; S.final = true;
+  setTicker('idle · 5 tool calls', false);
+  render(); code.scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' });
+  await sleep(500);
+  if (h2.state === 'ok') await stream('Done. `dma_desc_alloc`/`dma_desc_free` are in `src/dma.c`; `dma_init` now clears the ring. Build: `make -j8` (not run — you asked me to stop before flashing).');
+  else await stream('Done. `dma_desc_alloc`/`dma_desc_free` are in `src/dma.c`; I reverted the `dma_init` change as you asked. Build: `make -j8` (not run — you asked me to stop before flashing).');
+  bump(27, 54, 0.68);
+  setBusy(false);
+}
+async function review() {
+  setTicker('writing src/dma.c …', true);
+  addMsg('sys', '✎ write <code>src/dma.c</code> <span style="color:#3fb950">+21</span> <span style="color:#f85149">−1</span> · 4 hunks');
+  await sleep(900);
+  setTicker('waiting for your review', false);
+  const why = ['not part of any proposal', 'changes dma_init — not proposed'];
+  const R = S.review = { hunks: why.map(w => ({ state: 'pending', visible: false, fresh: false, comment: '', why: w })), autoShown: false, submitted: false };
+  S.focus = true; render();
+  await sleep(700);
+  R.autoShown = true; render();
+  scrollToEl(code.querySelector('.row.auto'));
+  addMsg('ok', '✓ 2 function hunks auto-approved — they match the proposals you approved.');
+  for (let i = 0; i < 2; i++) {
+    await sleep(1000);
+    R.hunks[i].visible = R.hunks[i].fresh = true; render(); R.hunks[i].fresh = false;
+    scrollToEl(code.querySelectorAll('.hunkbar')[i]);
+  }
+  addMsg('sys', 'Medium review: <b>2 uncovered hunks</b> need you — decide them in the editor.');
+  if (S.auto) {
+    autoAct(1500, () => flashClick('[data-act=hOk][data-h="0"]'));
+    autoAct(2800, async () => { const inp = $('#hc1'); if (inp) { await autoType(inp, 'fine — clearing OWNED on init matters after a warm reset'); R.hunks[1].comment = inp.value; } flashClick('[data-act=hOk][data-h="1"]'); });
+    autoAct(6200, () => flashClick('[data-act=hSubmit]'));
+  }
+  await until(() => R.submitted);
+}
+function hunkAct(act, h) {
+  const R = S.review; if (!R) return;
+  const vis = R.hunks.filter(x => x.visible);
+  if (act === 'hOk' || act === 'hNo') R.hunks[h].state = act === 'hOk' ? 'ok' : 'no';
+  if (act === 'hAllOk' || act === 'hAllNo') vis.forEach(x => { x.state = act === 'hAllOk' ? 'ok' : 'no'; });
+  if (act === 'hSubmit') {
+    if (vis.length < 2 || vis.some(x => x.state === 'pending')) {
+      code.querySelectorAll('.hunkbar:not(.ok):not(.no)').forEach(b => { b.style.borderColor = 'var(--warn)'; });
+      return;
+    }
+    R.submitted = true; return;
+  }
+  render();
+}
+
+/* ---------- user input ---------- */
+function takeOver(e) { if (e && e.isTrusted && S.auto) { S.auto = false; $('#autoDecide').checked = false; } }
+function next() { const pr = S.prop; if (!pr || pr.bar) return; if (!pr.lineDone) pr.skipLine = true; else pr.next = true; }
+function rewind() { const pr = S.prop; if (!pr) return; if (pr.bar === 'decide') pr.decision = { type: 'rewind' }; else if (!pr.bar) pr.rewind = true; }
+function togglePause() { S.paused = !S.paused; renderNP(); }
+function sendBubble() {
+  const pr = S.prop, ta = $('#bubbleTa'); if (!pr || !pr.bubble || !ta) return;
+  const text = ta.value.trim();
+  if (!text) { ta.style.borderColor = '#f85149'; ta.focus(); return; }
+  const { line, kind } = pr.bubble; pr.bubble = null;
+  if (kind === 'obj') pr.objection = { line, text }; else pr.notes[line] = text;
+  render();
+}
+function cancelBubble() { const pr = S.prop; if (!pr || !pr.bubble) return; if (pr.bubble.kind === 'obj') delete pr.marks[pr.bubble.line]; pr.bubble = null; render(); }
+function decide(act) {
+  const pr = S.prop; if (!pr || !pr.bar) return;
+  if (act === 'approve' && pr.bar === 'decide') pr.decision = { type: 'approve' };
+  else if (act === 'edit' && pr.bar === 'decide') { pr.bar = 'edit'; render(); $('#editTa').focus(); }
+  else if (act === 'reject' && pr.bar === 'decide') { pr.bar = 'reject'; render(); $('#rejectTa').focus(); }
+  else if (act === 'rewind') rewind();
+  else if (act === 'approveEdited') pr.decision = { type: 'approve', edited: $('#editTa').value.replace(/\s+$/, '').split('\n') };
+  else if (act === 'editCancel' || act === 'rejectCancel') { pr.bar = 'decide'; render(); }
+  else if (act === 'rejectSend') {
+    const ta = $('#rejectTa'), text = ta.value.trim();
+    if (!text) { ta.style.borderColor = '#f85149'; ta.focus(); return; }
+    pr.decision = { type: 'reject', text };
+  }
+  renderNP();
+}
+document.addEventListener('click', e => {
+  const pk = e.target.closest('[data-peek]'); if (pk) return openPeek(+pk.dataset.peek);
+  const tl = e.target.closest('.tool'); if (tl) return openPeek(+tl.dataset.step);
+  if (e.target.closest('#ticker')) return $('#peek').classList.contains('open') ? closePeek() : openPeek();
+  if (!e.target.closest('#peek')) closePeek();
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  takeOver(e);
+  const act = b.dataset.act, row = b.closest('.row');
+  if (row && S.prop) { const i = +row.dataset.i; if (act === 'ok') { S.prop.marks[i] = S.prop.marks[i] === 'ok' ? '' : 'ok'; render(); } else openBubble(i, act); return; }
+  if (act === 'bubbleSend') return sendBubble();
+  if (act === 'bubbleCancel') return cancelBubble();
+  if (act[0] === 'h') return hunkAct(act, +b.dataset.h);
+  decide(act);
+});
+code.addEventListener('input', e => { if (e.target.dataset.h != null && S.review) S.review.hunks[+e.target.dataset.h].comment = e.target.value; });
+code.addEventListener('mouseover', e => {
+  const row = e.target.closest('.row[data-i]'), i = row ? +row.dataset.i : -1;
+  if (S.prop && i !== S.hover) { S.hover = i; renderCaption(); }
+});
+code.addEventListener('mouseleave', () => { if (S.hover !== -1) { S.hover = -1; renderCaption(); } });
+$('#caption').addEventListener('change', e => { if (e.target.id === 'keepGo') { S.keepGoing = e.target.checked; renderNP(); } });
+$('#tpBack').onclick = e => { takeOver(e); rewind(); };
+$('#tpPlay').onclick = togglePause;
+$('#tpNext').onclick = e => { takeOver(e); next(); };
+function setSpeed(s) { speed = s; ['#sp1', '#sp3'].forEach(id => $(id).classList.toggle('on', +$(id).dataset.speed === s)); renderNP(); }
+$('#sp1').onclick = () => setSpeed(1); $('#sp3').onclick = () => setSpeed(3);
+$('#npSp1').onclick = () => setSpeed(1); $('#npSp3').onclick = () => setSpeed(3);
+$('#autoDecide').onchange = e => { S.auto = e.target.checked; };
+document.addEventListener('keydown', e => {
+  const tag = e.target.tagName, typing = tag === 'TEXTAREA' || (tag === 'INPUT' && e.target.type !== 'checkbox'), pr = S.prop;
+  if (e.key === 'Escape') { closePeek(); if (pr && pr.bubble) cancelBubble(); else if (pr && (pr.bar === 'reject' || pr.bar === 'edit')) decide('rejectCancel'); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault(); takeOver(e);
+    if (e.target.id === 'bubbleTa') return sendBubble();
+    if (e.target.id === 'rejectTa') return decide('rejectSend');
+    if (e.target.id === 'editTa') return decide('approveEdited');
+    if (S.review) return hunkAct('hSubmit');
+    return decide('approve');
+  }
+  if (typing || e.altKey || e.ctrlKey || e.metaKey || !pr) return;
+  if (tag === 'BUTTON') e.target.blur();
+  const k = e.key.toLowerCase(), live = pr.cur >= 0;
+  const map = {
+    ' ': next, x: () => live && openBubble(pr.cur, 'obj'), c: () => live && openBubble(pr.cur, 'note'), s: () => { if (!pr.bar) pr.skipAll = true; },
+    k: () => { S.keepGoing = !S.keepGoing; render(); }, p: togglePause, b: rewind, e: () => decide('edit'), r: () => decide('reject')
+  };
+  if (map[k]) { e.preventDefault(); takeOver(e); map[k](); }
+});
+$('#goBtn').onclick = () => {
+  if (S.busy) { gen++; Object.assign(S, { prop: null, review: null, focus: false, paused: false }); setBusy(false); setTicker('stopped', false); render(); addMsg('sys', '■ Stopped by you. Nothing was written.'); return; }
+  const v = $('#prompt').value.trim(); if (!v) return;
+  addMsg('user', esc(v)); $('#prompt').value = '';
+  addMsg('sys', '(mock) Use <b>▶ Play scenario</b> to run the scripted session.');
+};
+function reset() {
+  gen++; freshState(); log.innerHTML = ''; closePeek(); markReading('', false);
+  setTicker('idle', false); setBusy(false); bump(18, 36, 0.42); render(); code.scrollTop = 0;
+}
+$('#btnReset').onclick = reset;
+$('#btnPlay').onclick = () => { reset(); run().catch(err => { if (err !== CANCEL) throw err; }); };
+reset();
+</script>
+</body>
+</html>

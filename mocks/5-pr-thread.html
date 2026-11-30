@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMCode mock 5 — Review Thread</title>
+<style>
+/* C must read literally: no -> or |= ligatures */
+*{font-variant-ligatures:none;font-feature-settings:\"liga\" 0,\"calt\" 0}
+:root{--ed:#1e1e1e;--sb:#181818;--bd:#2b2b2b;--tx:#cccccc;--dim:#8b8b8b;--ac:#0078d4;--link:#4daafc;--ins:rgba(35,134,54,.25);--rem:rgba(218,54,51,.22);--warn:#cca700;--ok:#3fb950;--bad:#f85149;--pop:#252526;
+--mono:ui-monospace,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;--ui:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,"Helvetica Neue",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--ed);color:var(--tx);font:13px/1.45 var(--ui)}
+button,select,textarea,input{font:inherit;color:inherit}
+.mono{font-family:var(--mono)}.dim{color:var(--dim)}.flex{flex:1}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#app{display:grid;grid-template-rows:32px minmax(0,1fr) 22px;height:100vh}
+/* title bar */
+#title{display:flex;align-items:center;gap:10px;padding-left:10px;background:#1f1f1f;border-bottom:1px solid var(--bd);font-size:12px;user-select:none}
+.logo{color:var(--ac);font-size:15px}
+.menu{color:var(--dim);display:grid}
+.cmdc{flex:1;max-width:380px;margin:0 auto;height:22px;border:1px solid #3c3c3c;border-radius:6px;background:#262626;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--dim)}
+.cmdc svg{width:13px;height:13px}
+#mock{display:flex;align-items:center;gap:6px;position:relative}
+.mock-lbl{color:#6e6e6e;font-size:11px;letter-spacing:.04em;margin-right:2px}
+.winc{display:flex;color:var(--dim)}.winc span{width:40px;text-align:center}
+.btn{background:#313131;border:1px solid #3c3c3c;border-radius:4px;padding:2px 10px;cursor:pointer;line-height:18px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.btn:hover:not(:disabled){background:#3a3a3a}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}.btn.pri:hover:not(:disabled){background:#1a85dc}
+.btn.ok{background:#238636;border-color:#2ea043;color:#fff}.btn.ok:hover:not(:disabled){background:#2a9a40}
+.btn.bad{color:#ff7b72;border-color:rgba(248,81,73,.45)}
+.btn.on{border-color:var(--ac);background:rgba(0,120,212,.2);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{padding:0 7px;font-size:12px}
+button:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:1px solid var(--ac);outline-offset:1px}
+kbd{font:10.5px/14px var(--mono);border:1px solid #484848;border-bottom-width:2px;border-radius:3px;padding:0 4px;color:var(--dim);background:#252526}
+.btn kbd{margin-left:2px}.btn.pri kbd,.btn.ok kbd{color:#e6f1fb;border-color:rgba(255,255,255,.35);background:transparent}
+#about summary{list-style:none}#about summary::-webkit-details-marker{display:none}
+.about-body{position:absolute;right:0;top:27px;width:460px;z-index:60;background:var(--pop);border:1px solid #454545;border-radius:6px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:12.5px;max-height:82vh;overflow:auto;user-select:text}
+.about-body h3{margin:0 0 6px;font-size:13px;color:#fff}.about-body h4{margin:12px 0 4px;font-size:12px;color:#e0e0e0}
+.about-body ul{padding-left:18px;margin:6px 0}.about-body li{margin:3px 0}
+.about-body table{border-collapse:collapse;width:100%}.about-body td{padding:2px 4px;vertical-align:top}.about-body td:first-child{white-space:nowrap;width:1%}
+/* layout */
+#main{display:flex;min-height:0}
+#act{width:48px;flex:none;background:var(--sb);border-right:1px solid var(--bd);display:flex;flex-direction:column}
+#act button{height:48px;background:none;border:0;border-left:2px solid transparent;color:#858585;cursor:pointer;display:grid;place-items:center}
+#act button svg{width:24px;height:24px;stroke-width:1.4}
+#act button:hover,#act button.on{color:#e7e7e7}#act button.on{border-left-color:#e7e7e7}
+#act .sp{flex:1}
+#explorer{width:200px;flex:none;background:var(--sb);border-right:1px solid var(--bd);overflow:hidden;transition:width .16s ease,opacity .16s;white-space:nowrap}
+#explorer.closed{width:0;opacity:0;border-right:0}
+.ex-hd{height:35px;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 20px;font-size:11px;letter-spacing:.06em;color:var(--dim)}
+.ex-hd button{background:none;border:0;color:var(--dim);cursor:pointer;border-radius:4px;width:22px;height:22px}.ex-hd button:hover{background:#2a2a2a}
+.tr{display:flex;align-items:center;gap:6px;height:22px;padding-right:8px;cursor:pointer}
+.tr:hover{background:#2a2d2e}.tr.sel{background:#37373d}
+.fi{font:700 10px var(--mono);width:14px;text-align:center;flex:none}
+.fi.c{color:#519aba}.fi.h{color:#a074c4}.fi.m{color:#e37933}.fi.d{color:var(--dim)}
+.tr .dec{margin-left:auto;font-size:11px;color:#e2c08d}
+.tr .eye{margin-left:auto;color:#6e6e6e;display:none}.tr.seen .eye{display:inline-flex}.tr .eye svg{width:12px;height:12px}
+/* editor */
+#editor{flex:1;min-width:0;display:flex;flex-direction:column}
+#tabs{display:flex;height:35px;flex:none;background:var(--sb);border-bottom:1px solid var(--bd);overflow-x:auto;scrollbar-width:none}
+.tab{display:flex;align-items:center;gap:6px;padding:0 6px 0 12px;border-right:1px solid var(--bd);color:#9d9d9d;cursor:pointer;white-space:nowrap;border-top:1px solid transparent}
+.tab.on{background:var(--ed);color:#fff;border-top-color:var(--ac)}
+.tab .x{border:0;background:none;color:inherit;cursor:pointer;width:20px;height:20px;border-radius:4px;padding:0;opacity:0}
+.tab:hover .x,.tab.on .x{opacity:.8}.tab .x:hover{background:#3a3a3a}
+.tab .x.ph{visibility:hidden}
+.tab .tseen{display:none;color:var(--dim)}.tab.seen .tseen{display:inline-flex}.tab .tseen svg{width:13px;height:13px}
+.tab svg.ri{width:14px;height:14px;color:var(--link)}
+.tdot{width:7px;height:7px;border-radius:50%;background:var(--warn)}.tdot.ok{background:var(--ok)}.tdot.bad{background:var(--bad)}
+#crumbs{height:22px;flex:none;display:flex;align-items:center;gap:6px;padding:0 16px;color:var(--dim);font-size:12px}
+#panes{flex:1;position:relative;min-height:0}
+.pane{position:absolute;inset:0;overflow:auto;visibility:hidden}
+.pane.on{visibility:visible}
+.file{font:13px/19px var(--mono);padding:2px 0 45vh;min-width:max-content}
+.lr{display:flex;white-space:pre;transition:background .2s}
+.lr .g{width:60px;flex:none;text-align:right;padding-right:24px;color:#6e7681;position:relative;user-select:none}
+.lr.a .g::after,.lr.m .g::after{content:"";position:absolute;right:9px;top:0;bottom:0;width:3px;background:#2ea043}
+.lr.m .g::after{background:#1b81a8}
+.lr.flash{background:rgba(35,134,54,.14)}
+.k{color:#569cd6}.t{color:#4ec9b0}.f{color:#dcdcaa}.s{color:#ce9178}.n{color:#b5cea8}.c{color:#6a9955}.p{color:#c586c0}.v{color:#9cdcfe}.mc{color:#4fc1ff}
+/* side bar */
+#side{width:clamp(340px,27vw,460px);flex:none;background:var(--sb);border-left:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+.side-hd{height:35px;display:flex;align-items:center;gap:2px;padding:0 8px 0 14px;flex:none;border-bottom:1px solid var(--bd)}
+.side-hd .ttl{font-size:11px;letter-spacing:.06em;color:var(--dim);margin-right:8px}
+.stab{background:none;border:0;border-bottom:1px solid transparent;color:var(--dim);padding:8px 8px 7px;cursor:pointer;font-size:12px;display:flex;gap:6px;align-items:center}
+.stab:hover{color:var(--tx)}.stab.on{color:#e7e7e7;border-bottom-color:#e7e7e7}
+.badge{min-width:16px;height:16px;border-radius:8px;background:var(--ac);color:#fff;font-size:10px;display:inline-grid;place-items:center;padding:0 4px}
+.badge:empty{display:none}
+.spane{flex:1;min-height:0;overflow:auto;display:none;padding:6px 14px 16px}
+.spane.on{display:block}
+.msg{margin:10px 0 14px}
+.who{display:flex;align-items:center;gap:7px;font-weight:600;font-size:12px;margin-bottom:5px}
+.av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 8px/1 var(--ui);color:#fff;flex:none;background:#0078d4}
+.av.you{background:#6e40c9}
+.ubox{background:#252526;border:1px solid var(--bd);border-radius:6px;padding:8px 10px}
+.txt code{font:12px var(--mono);background:#2b2b2b;border-radius:3px;padding:0 4px;color:#e0e0e0}
+.think{color:var(--dim);font-size:12px;margin:6px 0}
+.think summary{cursor:pointer;list-style:none;display:flex;gap:6px;align-items:center}
+.think summary::-webkit-details-marker{display:none}
+.think p{margin:4px 0 0 16px;font-style:italic;border-left:2px solid var(--bd);padding-left:8px}
+.chev{display:inline-block;width:10px;transition:transform .15s}
+details[open]>summary .chev,.open>.actv-hd .chev{transform:rotate(90deg)}
+.shim{background:linear-gradient(90deg,#8b8b8b 30%,#e8e8e8 50%,#8b8b8b 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 1.4s linear infinite}
+@keyframes shim{to{background-position:-200% 0}}
+.actv{border:1px solid var(--bd);border-radius:6px;margin:8px 0;font-size:12px;background:#1b1b1b}
+.actv-hd{display:flex;align-items:center;gap:6px;padding:5px 8px;cursor:pointer;color:var(--dim)}
+.actv-hd:hover{color:var(--tx)}.actv-hd svg{width:14px;height:14px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 7px 24px}
+.chip{font:11px/17px var(--mono);border:1px solid #333;border-radius:9px;padding:0 7px;color:#b8b8b8;background:#232323;cursor:default}
+.chip:hover,.chip.pinned,.ai.pinned{border-color:var(--ac);color:#fff}
+.actv-list{display:none;border-top:1px solid var(--bd);padding:4px 0}
+.actv.open .actv-list{display:block}
+.ai{display:flex;gap:8px;align-items:baseline;padding:2px 10px 2px 24px;border:1px solid transparent}
+.ai:hover{background:#232323}.ai .op{color:var(--dim);width:30px}
+.ai .pth{font-family:var(--mono);color:var(--link)}.ai .rg{color:var(--dim);margin-left:auto;font-size:11px}
+.ev{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim);margin:8px 0}
+.ev svg{width:14px;height:14px}.ev.ok svg{color:var(--ok)}.ev.bad svg{color:var(--bad)}.ev.q svg{color:var(--link)}
+.pill{display:inline-flex;align-items:center;gap:4px;border:1px solid;border-radius:10px;padding:0 8px;font-size:11px;line-height:17px;white-space:nowrap}
+.pill.pend{color:var(--warn);border-color:rgba(204,167,0,.45)}.pill.ok{color:var(--ok);border-color:rgba(63,185,80,.45)}
+.pill.bad{color:var(--bad);border-color:rgba(248,81,73,.45)}.pill.auto{color:#8b949e;border-color:#3d444d}
+.rcard{border:1px solid var(--bd);border-radius:6px;background:#1f1f1f;margin:8px 0}
+.rc-hd{display:flex;align-items:center;gap:8px;padding:7px 10px 4px}.rc-hd svg{color:var(--link)}
+.rc-b{padding:0 10px 8px 34px;color:var(--dim);font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rc-b code{font:11.5px var(--mono);color:var(--tx)}
+#composer{flex:none;padding:8px 12px 10px;border-top:1px solid var(--bd)}
+#waitnote{font-size:12px;color:var(--warn);margin:0 2px 6px;display:none;align-items:center;gap:6px}
+#waitnote.on{display:flex}
+.cbox{border:1px solid #3c3c3c;border-radius:6px;background:#1f1f1f}
+.cbox:focus-within{border-color:var(--ac)}
+#input{width:100%;resize:none;background:none;border:0;outline:0;padding:8px 10px 2px;height:46px;display:block}
+.crow{display:flex;align-items:center;gap:2px;padding:2px 6px 6px}
+.crow select{background:none;border:0;color:var(--dim);font-size:11.5px;cursor:pointer;padding:2px;max-width:96px}
+.crow select:hover{color:var(--tx)}.crow select option{background:#252526}
+.ib{background:none;border:0;color:var(--dim);cursor:pointer;padding:3px;border-radius:4px;display:grid}
+.ib:hover{background:#2a2a2a;color:var(--tx)}
+.hint{color:#6e6e6e;font-size:11px;margin-right:6px;white-space:nowrap}
+.sec{font-size:11px;letter-spacing:.06em;color:var(--dim);margin:12px 0 6px;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:4px;cursor:pointer}
+.row:hover{background:#232323}.row .sub{color:var(--dim);font-size:11.5px}
+.ck{width:14px;text-align:center;font-weight:700}.ck.ok{color:var(--ok)}.ck.pend{color:var(--warn)}.ck.bad{color:var(--bad)}
+.sa{color:var(--ok)}.sd{color:var(--bad)}
+.empty{color:#6e6e6e;font-size:12px;padding:4px 6px}
+/* status bar */
+#status{display:flex;align-items:center;background:#181818;border-top:1px solid var(--bd);font-size:12px;overflow:hidden;white-space:nowrap}
+#status>span{padding:0 8px;height:100%;display:flex;align-items:center;gap:4px}
+#status .remote{background:var(--ac);color:#fff;padding:0 10px}
+#status .warnb{color:#1e1e1e;background:var(--warn);border-radius:3px;padding:0 6px;height:16px;font-weight:600;margin:0 4px}
+#status svg{width:13px;height:13px}
+/* peek */
+#peek{position:fixed;z-index:80;width:min(540px,46vw);background:var(--pop);border:1px solid #454545;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:12px;overflow:hidden}
+#peek[hidden]{display:none}
+.pk-hd{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--bd)}.pk-hd b{color:#e7e7e7;font-weight:600}
+.pk-b{max-height:310px;overflow:auto;font:12px/18px var(--mono);padding:4px 0}
+.pl{display:flex;white-space:pre}.pl .g{width:46px;text-align:right;padding-right:12px;color:#6e7681;flex:none}
+.pl.hit{background:rgba(204,167,0,.13)}.pl .pf{color:var(--link)}
+.pk-ft{padding:5px 10px;border-top:1px solid var(--bd);color:var(--dim);font-size:11px;display:flex;gap:6px;align-items:center}
+.pk-ft svg{width:13px;height:13px}
+/* review tab (micro PR) */
+.rv{max-width:1040px;margin:0 auto;padding:18px 24px 20px}
+.rv h2{font-size:17px;font-weight:600;margin:0;color:#fff;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rv h2 svg{width:18px;height:18px}.rv h2 .num{color:var(--dim);font-weight:400}
+.rv .meta{color:var(--dim);margin:6px 0 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.rv code,.tli code,.risk code{font:12px var(--mono);background:#2b2b2b;border-radius:3px;padding:0 4px;color:#e0e0e0}
+.tline{margin:0 0 14px 8px;padding-left:20px;border-left:2px solid #2b2b2b}
+.tli{position:relative;margin:0 0 10px;font-size:12.5px}
+.tli::before{content:"";position:absolute;left:-28px;top:3px;width:10px;height:10px;border-radius:50%;background:#6e7681;border:2px solid var(--ed)}
+.tli.ok::before{background:var(--ok)}.tli.bad::before{background:var(--bad)}.tli.q::before{background:#6e40c9}.tli.a::before{background:var(--ac)}
+.tli .sha{font-family:var(--mono);color:var(--link);font-size:11.5px;margin-right:4px}
+.tli .bub{margin-top:4px;background:#232323;border:1px solid var(--bd);border-radius:6px;padding:6px 10px;max-width:760px}
+.tli .btn{margin-left:6px}
+.risk{border:1px solid rgba(204,167,0,.4);background:rgba(204,167,0,.07);border-radius:6px;padding:8px 12px;margin:0 0 14px;font-size:12.5px;display:flex;gap:8px;max-width:900px}
+.risk b{color:var(--warn)}
+.fbox{border:1px solid var(--bd);border-radius:6px;overflow:hidden;margin-bottom:12px}
+.fhd{display:flex;align-items:center;gap:10px;background:#232323;padding:5px 10px;border-bottom:1px solid var(--bd);font-size:12.5px}
+.fhd .fp{font-family:var(--mono);color:#e7e7e7}
+.fbody{overflow-x:auto}.dlist{min-width:max-content}
+.dr{display:grid;grid-template-columns:46px 46px 20px minmax(0,1fr);font:12.5px/20px var(--mono);white-space:pre;position:relative}
+.dr .o,.dr .nn{color:#6e7681;text-align:right;padding-right:8px;user-select:none}
+.dr .mk{color:#8b8b8b;user-select:none;text-align:center}
+.dr .cd{padding-right:120px}
+.dr.hh{background:rgba(56,139,253,.09);color:#8b949e}
+.dr.add{background:var(--ins)}.dr.add .o,.dr.add .nn{background:rgba(35,134,54,.16)}
+.dr.del{background:var(--rem)}.dr.del .o,.dr.del .nn{background:rgba(218,54,51,.14)}
+.dr.virt{background:rgba(255,255,255,.02)}.dr.virt .o::after{content:"·"}
+.dr.r2{box-shadow:inset 3px 0 var(--warn)}
+.dr .tag{position:absolute;right:8px;top:2px;font:10.5px/15px var(--ui);color:var(--warn);border:1px solid rgba(204,167,0,.4);border-radius:8px;padding:0 6px}
+.dr .tag.dim{color:var(--dim);border-color:#3a3a3a}
+.dr .plus{position:absolute;left:93px;top:2px;width:18px;height:16px;border-radius:4px;border:0;background:var(--ac);color:#fff;font:700 13px/16px var(--ui);cursor:pointer;opacity:0;padding:0;transition:opacity .1s}
+.dr:hover .plus{opacity:1}
+.dr .cd[contenteditable]{outline:1px dashed #5a5a5a;outline-offset:-1px;background:rgba(0,120,212,.1);cursor:text}
+.dr .cd[contenteditable]:focus{outline-color:var(--ac)}
+.cm{margin:3px 14px 5px 112px;max-width:760px;border:1px solid var(--bd);border-radius:6px;background:#202020;font:12.5px/1.45 var(--ui);white-space:normal}
+.cm-one{display:flex;align-items:center;gap:8px;padding:3px 8px;cursor:pointer;min-width:0}
+.cm-one .ln{font:11px var(--mono);color:var(--dim);border:1px solid #3a3a3a;border-radius:4px;padding:0 4px;flex:none}
+.cm-one .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;color:#bdbdbd}
+.cm.open .cm-one .tx{white-space:normal;color:var(--tx)}
+.cm-one .ib{padding:0 4px}
+.cm-act{display:none;gap:6px;padding:0 8px 6px 64px}.cm.open .cm-act{display:flex}
+.cm.you{border-color:rgba(110,64,201,.55)}.cm.r2{border-color:rgba(204,167,0,.45)}.cm.focus{outline:1px solid var(--ac)}
+.cm-box{padding:8px;display:flex;flex-direction:column;gap:6px}
+.ta{width:100%;background:#1a1a1a;border:1px solid #3c3c3c;border-radius:4px;padding:6px 8px;resize:vertical;min-height:54px;outline:0;display:block}
+.ta:focus{border-color:var(--ac)}.ta.code{font:12.5px/20px var(--mono);min-height:34px;white-space:pre}
+.brow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pane:has(.verdict){display:flex;flex-direction:column}.pane:has(.verdict)>.rv{flex:1 0 auto;width:100%}
+.verdict{position:sticky;bottom:0;z-index:5;margin-top:auto;background:#1e1e1e;border-top:1px solid var(--bd);box-shadow:0 -6px 16px rgba(0,0,0,.35)}
+.vin{max-width:1040px;margin:0 auto;padding:10px 24px;display:flex;flex-direction:column;gap:8px}
+.vrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vrow .lbl,.vpanel .lbl{color:var(--dim);font-size:12px}
+.vhint{margin-left:auto;color:#6e6e6e;font-size:11px}
+.vpanel{display:flex;flex-direction:column;gap:6px}
+.exch{background:none;border:1px dashed #4a4a4a;color:var(--dim);border-radius:10px;padding:0 8px;font-size:11.5px;cursor:pointer}
+.exch:hover{color:var(--tx);border-color:#666}
+/* write review (hunks) */
+.wtop{display:flex;align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+.hk{border:1px solid var(--bd);border-radius:6px;margin-bottom:10px;overflow:hidden;transition:border-color .15s}
+.hk.focus{border-color:var(--ac)}.hk.ok{border-color:rgba(63,185,80,.5)}.hk.bad{border-color:rgba(248,81,73,.5)}
+.hk.ok.focus,.hk.bad.focus{box-shadow:0 0 0 1px var(--ac)}
+.hk.bad .dr{opacity:.5}
+.hk-hd{display:flex;align-items:center;gap:8px;padding:5px 10px;background:#232323;font-size:12.5px;flex-wrap:wrap}
+.hk-hd .at{font:12px var(--mono);color:#8b949e}.hk-hd .why{color:var(--dim);font-size:11.5px}
+.hk.auto .hk-b{display:none}.hk.auto.show .hk-b{display:block}
+.hk .cm{margin:6px 10px 8px}
+.fade-in{animation:fi .18s ease-out}
+@keyframes fi{from{opacity:0;transform:translateY(3px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.shim{color:var(--dim);background:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="title">
+    <span class="logo">◆</span>
+    <span class="menu" title="Menu"><svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12"/></svg></span>
+    <div class="cmdc"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg>firmware</div>
+    <div id="mock">
+      <span class="mock-lbl">MOCK 5 · REVIEW THREAD</span>
+      <button id="play" class="btn pri">▶ Play scenario</button>
+      <button id="reset" class="btn">Reset</button>
+      <button id="speed" class="btn" title="Playback speed">1x</button>
+      <details id="about"><summary class="btn">About this variant</summary>
+        <div class="about-body">
+          <h3>Review Thread — a micro pull request per function</h3>
+          <ul>
+            <li>Each Pair: High proposal opens as a <b>review tab in the editor area</b>: a unified diff of <code>src/dma.c</code> with the new function as <span class="sa">+</span> lines in real file context.</li>
+            <li>The line-by-line explanation is a set of <b>review comments pinned to lines</b> (collapsed to one line; <i>Expand all</i>). Reply on any line or <i>Suggest change</i> inline.</li>
+            <li>Verdict like a code review: <b>Approve</b>, <b>Edit</b> then <i>Approve edited</i>, <b>Reject</b> (request changes — your text + line replies go back to omc), or <b>Ask</b> (omc answers in the thread, code unchanged). A re-proposal lands as a new <i>commit</i> with <i>View changes since rev 1</i>.</li>
+            <li>Reads and greps never open or scroll anything: they collapse into one <i>omc looked at N files</i> event; hover a chip to peek, click to pin.</li>
+            <li>The final write is reviewed as a PR file diff. Hunks matching approved proposals are auto-approved; only uncovered hunks need Approve/Reject. The <b>Changes</b> tab tracks every check.</li>
+          </ul>
+          <h4>Review tab</h4>
+          <table>
+            <tr><td><kbd>A</kbd></td><td>Approve (or Approve edited)</td></tr>
+            <tr><td><kbd>E</kbd></td><td>Edit the proposed code in place</td></tr>
+            <tr><td><kbd>R</kbd></td><td>Reject — request changes (focus feedback)</td></tr>
+            <tr><td><kbd>Q</kbd></td><td>Ask a question (code unchanged)</td></tr>
+            <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>Next / previous explanation comment</td></tr>
+            <tr><td><kbd>C</kbd> / <kbd>S</kbd></td><td>Reply / Suggest change on focused line</td></tr>
+            <tr><td><kbd>X</kbd></td><td>Expand / collapse all comments</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Send / Submit</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Cancel box · close peek</td></tr>
+          </table>
+          <h4>Write review (hunks)</h4>
+          <table>
+            <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>Next / previous hunk needing review</td></tr>
+            <tr><td><kbd>A</kbd> / <kbd>R</kbd> / <kbd>C</kbd></td><td>Approve / Reject / Comment focused hunk</td></tr>
+            <tr><td><kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>R</kbd></td><td>Approve all / Reject all</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Submit</td></tr>
+          </table>
+          <h4>Window</h4>
+          <table><tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Toggle explorer</td></tr></table>
+        </div>
+      </details>
+    </div>
+    <div class="winc"><span>—</span><span>☐</span><span>✕</span></div>
+  </header>
+
+  <div id="main">
+    <nav id="act">
+      <button id="actExplorer" class="on" title="Explorer (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M13 3H6v18h12V8z"/><path d="M13 3v5h5"/></svg></button>
+      <button title="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg></button>
+      <button title="Source Control"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 5-12 3-12 7"/></svg></button>
+      <button title="Extensions"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM4 13h7v7H4zM13 13h7v7h-7zM16.5 2.5l5 5-5 5-5-5z"/></svg></button>
+      <span class="sp"></span>
+      <button title="Accounts"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg></button>
+      <button title="Manage"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+    </nav>
+    <aside id="explorer">
+      <div class="ex-hd"><span>EXPLORER</span><button id="exCollapse" title="Collapse explorer (Ctrl+B)">‹</button></div>
+      <div id="tree"></div>
+    </aside>
+    <section id="editor">
+      <div id="tabs" role="tablist"></div>
+      <div id="crumbs"></div>
+      <div id="panes"></div>
+    </section>
+    <aside id="side">
+      <div class="side-hd">
+        <span class="ttl">OMCODE</span>
+        <button class="stab on" data-t="conv">Conversation</button>
+        <button class="stab" data-t="chg">Changes <span id="chgBadge" class="badge"></span></button>
+      </div>
+      <div id="conv" class="spane on"></div>
+      <div id="chg" class="spane"></div>
+      <div id="composer">
+        <div id="waitnote"></div>
+        <div class="cbox">
+          <textarea id="input" placeholder="Ask omc… (type / for commands)"></textarea>
+          <div class="crow">
+            <button class="ib" title="Attach image"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="M2.5 12l4-4 3 3 2-2 2.5 2.5"/></svg></button>
+            <select title="Model"><option>Opus 4.x</option><option>Sonnet 4.x</option></select>
+            <select title="Thinking"><option>Thinking: high</option><option>Thinking: medium</option><option>Thinking: off</option></select>
+            <select title="Pair Programming level"><option>Pair: High</option><option>Pair: Medium</option><option>Pair: Off</option></select>
+            <span class="flex"></span>
+            <span class="hint"><kbd>/</kbd> commands</span>
+            <button id="send" class="btn pri sm">Send</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer id="status">
+    <span class="remote"><svg viewBox="0 0 16 16"><path d="M2 6l3-3 3 3M14 10l-3 3-3-3M5 3v6M11 13V7"/></svg></span>
+    <span><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 5-12 3-12 7"/></svg>main</span>
+    <span>⊗ 0 ⚠ 0</span>
+    <span class="flex"></span>
+    <span>Ln 1, Col 1</span><span>UTF-8</span><span>C</span>
+    <span id="omcItem">◆ OMCode</span>
+    <span>Opus 4.x · high</span>
+    <span class="warnb">Pair: High</span>
+    <span>~/core/firmware</span>
+    <span title="Context window">18% (36k/200k)</span>
+    <span>$0.42</span>
+  </footer>
+</div>
+<div id="peek" hidden></div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const $$=s=>Array.from(document.querySelectorAll(s));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function h(tag,cls,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
+const md=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+
+const I={
+  eye:'<svg viewBox="0 0 16 16"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg>',
+  review:'<svg class="ri" viewBox="0 0 16 16"><path d="M2 3h12v8H7l-3 3v-3H2z"/><path d="M5 7h6"/></svg>',
+  diff:'<svg class="ri" viewBox="0 0 16 16"><path d="M4 2v7M1 5.5h6M9 12h6M11 2h3v3"/></svg>',
+  check:'<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>',
+  x:'<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  q:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M6.2 6.3a1.9 1.9 0 113 1.5c-.8.5-1.2.9-1.2 1.7M8 11.6v.1"/></svg>',
+  commit:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M1 8h4.2M10.8 8H15"/></svg>'
+};
+
+/* ---------- C highlighter ---------- */
+const KW=new Set('void return if else while for do const volatile static sizeof struct typedef extern unsigned signed int char break continue switch case default inline NULL'.split(' '));
+const TY=new Set('uint32_t uint16_t uint8_t int32_t size_t dma_desc_t'.split(' '));
+const TOK=/(\/\*.*?(?:\*\/|$)|\/\/.*$)|("(?:[^"\\]|\\.)*")|(<[\w./]+>)|(\b0x[0-9a-fA-F]+u?\b|\b\d+u?\b)|([A-Za-z_]\w*)|(\s+|[^\sA-Za-z_0-9"\/<]+|[\s\S])/g;
+const sp=(c,x)=>'<span class="'+c+'">'+esc(x)+'</span>';
+function hl(s){
+  let out='',m;const pp=s.match(/^(\s*#\s*\w+)/);
+  if(pp){out=sp('p',pp[1]);s=s.slice(pp[1].length);}
+  TOK.lastIndex=0;
+  while((m=TOK.exec(s))){const x=m[0];
+    if(m[1])out+=sp('c',x);
+    else if(m[2]||(m[3]&&pp))out+=sp('s',x);
+    else if(m[4])out+=sp('n',x);
+    else if(m[5])out+=sp(KW.has(x)?'k':TY.has(x)?'t':/^\s*\(/.test(s.slice(TOK.lastIndex))?'f':/^[A-Z][A-Z0-9_]+$/.test(x)?'mc':'v',x);
+    else out+=esc(x);}
+  return out;
+}
+
+/* ---------- scenario data ---------- */
+const ORIG=`#include "dma.h"
+#include "board/stm32h7.h"
+
+DMA_RING_SECTION dma_desc_t g_ring[DMA_RING_LEN];
+volatile uint32_t g_head, g_tail;
+
+void dma_init(void)
+{
+    g_head = g_tail = 0u;
+}
+
+void dma_start(const dma_desc_t *d)
+{
+    DMA1_S0->PAR  = d->src;
+    DMA1_S0->M0AR = d->dst;
+    DMA1_S0->NDTR = d->len;
+    DMA1_S0->CR  |= DMA_SxCR_EN;
+}
+
+/* ISR: DMA1 stream 0 transfer complete */
+void DMA1_S0_IRQHandler(void)
+{
+    if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)
+        dma_desc_free(&g_ring[g_tail & (DMA_RING_LEN - 1u)]);
+}`.split('\n');
+const USER_MSG='Add a descriptor allocator to the DMA ring. No heap, no locks — this runs in the ISR. Explain every line.';
+const THINK='The ring lives in SRAM2 and the ISR owns the tail. I need a lock-free allocator over a fixed pool; check the descriptor layout first.';
+const TEXT6='The ring is a power-of-two array with a single producer (thread) and single consumer (ISR). I\'ll add `dma_desc_alloc()` that claims the next free slot with a head/tail compare, no locks needed for SPSC. Proposing it first.';
+const PEEK={
+  h:{op:'read',path:'include/dma.h',chip:'dma.h',rg:'L1–40',start:2,hit:[6],note:'Excerpt of the 40 lines omc read · peek only, nothing was opened',lines:[
+    '#define DMA_RING_LEN 32u            /* power of two */','typedef struct dma_desc {','    uint32_t src, dst;','    uint16_t len;',
+    '    uint16_t flags;                 /* DMA_F_OWNED, DMA_F_EOT */','} dma_desc_t;','extern dma_desc_t g_ring[DMA_RING_LEN];','extern volatile uint32_t g_head, g_tail;']},
+  c:{op:'read',path:'src/dma.c',chip:'dma.c',rg:'open in editor · not focused',start:1,hit:[],note:'Already open in your editor — omc read it without touching your tab or scroll',lines:ORIG},
+  g:{op:'grep',path:'DMA_F_OWNED',chip:'⌕ DMA_F_OWNED',rg:'3 hits',note:'Search results · peek only',hits:[
+    ['include/dma.h',6,'uint16_t flags;                 /* DMA_F_OWNED, DMA_F_EOT */'],
+    ['src/dma.c',23,'if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)'],
+    ['src/isr.c',44,'if (d->flags & DMA_F_OWNED)']]},
+  b:{op:'read',path:'board/stm32h7.h',chip:'stm32h7.h',rg:'L120–140',start:131,hit:[],note:'Excerpt of lines 120–140 · peek only',lines:[
+    '#define SRAM2_BASE 0x30020000u','#define DMA_RING_SECTION __attribute__((section(".sram2")))']}
+};
+const TREE=[[0,'d','board'],[1,'h','stm32h7.h','board/stm32h7.h'],[0,'d','include'],[1,'h','dma.h','include/dma.h'],
+  [0,'d','src'],[1,'c','dma.c','src/dma.c'],[1,'c','isr.c','src/isr.c'],[1,'c','main.c','src/main.c'],[0,'m','Makefile'],[0,'m','stm32h743.ld']];
+
+/* ---------- state & timing ---------- */
+const S={run:0,speed:1,busy:false,resolve:null,active:null,props:[],write:null};
+const sleep=(ms,t)=>new Promise(r=>setTimeout(()=>r(t===S.run),ms/S.speed));
+const waitUser=t=>new Promise(r=>{S.resolve=v=>{S.resolve=null;r(t===S.run?v:null);};});
+function decide(v){if(S.resolve)S.resolve(v);}
+
+/* ---------- explorer ---------- */
+function renderTree(){
+  $('#tree').innerHTML='<div class="tr" style="padding-left:8px;font-weight:700;font-size:11px">⌄ FIRMWARE</div>'+TREE.map(([d,t,n,p])=>
+    `<div class="tr${p==='src/dma.c'?' sel':''}" ${p?'data-path="'+p+'"':''} style="padding-left:${14+d*14}px">`+
+    (t==='d'?'<span class="fi d">⌄</span>':`<span class="fi ${t}">${t==='m'?'≡':t.toUpperCase()}</span>`)+
+    `<span>${n}</span><span class="eye" title="omc read this file">${I.eye}</span><span class="dec"></span></div>`).join('');
+}
+function markSeen(path){const e=$('.tr[data-path="'+path+'"]');if(e)e.classList.add('seen');}
+$('#tree').onclick=e=>{const r=e.target.closest('[data-path]');if(r&&r.dataset.path==='src/dma.c')activate('dma');};
+function toggleExplorer(){const c=$('#explorer').classList.toggle('closed');$('#actExplorer').classList.toggle('on',!c);}
+$('#actExplorer').onclick=toggleExplorer;$('#exCollapse').onclick=toggleExplorer;
+
+/* ---------- editor tabs ---------- */
+const TABS=[];
+function addTab(id,label,icon,crumbs,closable){
+  let t=TABS.find(x=>x.id===id);if(t)return t;
+  const el=h('div','tab');el.setAttribute('role','tab');
+  el.innerHTML=icon+'<span class="tl">'+label+'</span><span class="tseen" title="omc read this file — your editor was not moved">'+I.eye+'</span>'+
+    '<button class="x'+(closable?'':' ph')+'" title="Close">×</button>';
+  const pane=h('div','pane');$('#panes').append(pane);$('#tabs').append(el);
+  t={id,el,pane,crumbs};TABS.push(t);
+  el.onclick=e=>{if(e.target.closest('.x')){if(closable)closeTab(id);return;}activate(id);};
+  return t;
+}
+function activate(id){
+  const t=TABS.find(x=>x.id===id);if(!t)return;
+  TABS.forEach(x=>{x.el.classList.toggle('on',x===t);x.pane.classList.toggle('on',x===t);});
+  $('#crumbs').innerHTML=t.crumbs;S.active=id;
+}
+function closeTab(id){
+  const i=TABS.findIndex(t=>t.id===id);if(i<1)return;
+  const t=TABS.splice(i,1)[0];t.el.remove();t.pane.remove();
+  if(S.active===id)activate(TABS[Math.min(i,TABS.length-1)].id);
+}
+function renderFile(lines,marks){
+  marks=marks||{};
+  return '<div class="file">'+lines.map((l,i)=>`<div class="lr ${marks[i]||''}"><span class="g">${i+1}</span><span>${hl(l)||' '}</span></div>`).join('')+'</div>';
+}
+
+/* ---------- chat ---------- */
+const conv=$('#conv');
+function scrollChat(){conv.scrollTop=conv.scrollHeight;}
+function push(el){el.classList.add('fade-in');conv.append(el);scrollChat();return el;}
+function addUser(html){return push(h('div','msg','<div class="who"><span class="av you">you</span>you</div><div class="ubox txt">'+html+'</div>'));}
+function addOmc(){return push(h('div','msg','<div class="who"><span class="av">omc</span>omc</div><div class="txt"></div>')).querySelector('.txt');}
+function addEvent(cls,icon,html){return push(h('div','ev '+cls,icon+'<span>'+html+'</span>'));}
+async function stream(el,text,t){
+  const parts=text.split(/(\s+)/);let s='';
+  for(let i=0;i<parts.length;i++){s+=parts[i];if(i%2===0){el.innerHTML=md(s);scrollChat();if(!await sleep(26,t))return false;}}
+  el.innerHTML=md(text);return true;
+}
+function setBusy(b,wait){
+  S.busy=b;const s=$('#send');s.textContent=b?'■ Stop':'Send';s.className='btn sm '+(b?'bad':'pri');
+  const w=$('#waitnote');w.classList.toggle('on',!!wait);w.innerHTML=wait||'';
+  $('#omcItem').textContent=b?'◆ OMCode · working':wait?'◆ OMCode · review pending':'◆ OMCode';
+}
+function addActivity(){
+  const e=push(h('div','actv','<div class="actv-hd" tabindex="0" role="button" aria-expanded="false"><span class="chev">›</span>'+I.eye+
+    '<span class="at"><span class="shim">omc is looking around…</span></span></div><div class="chips"></div><div class="actv-list"></div>'));
+  const hd=e.querySelector('.actv-hd'),at=e.querySelector('.at');let nf=0,ng=0;
+  hd.onclick=()=>hd.setAttribute('aria-expanded',e.classList.toggle('open'));
+  return{
+    add(k){const p=PEEK[k];if(p.op==='grep')ng++;else nf++;
+      e.querySelector('.chips').append(h('span','chip fade-in',esc(p.chip)));
+      e.querySelector('.chips').lastChild.dataset.peek=k;e.querySelector('.chips').lastChild.tabIndex=0;
+      const row=h('div','ai','<span class="op">'+p.op+'</span><span class="pth">'+esc(p.path)+'</span><span class="rg">'+esc(p.rg)+'</span>');
+      row.dataset.peek=k;row.tabIndex=0;e.querySelector('.actv-list').append(row);
+      at.innerHTML='<span class="shim">'+(p.op==='grep'?'Searching for '+esc(p.path):'Reading '+esc(p.path))+'…</span>';scrollChat();},
+    done(){at.textContent=`omc looked at ${nf} files · ${ng} search`;}
+  };
+}
+
+/* ---------- peek (never touches the editor) ---------- */
+let peekT=0,pinned=null;
+function showPeek(k,a){
+  const p=PEEK[k],pk=$('#peek');
+  const body=p.op==='grep'
+    ?p.hits.map(([f,n,c])=>`<div class="pl hit"><span class="g">${n}</span><span><span class="pf">${esc(f)}</span>  ${hl(c)}</span></div>`).join('')
+    :p.lines.map((l,i)=>`<div class="pl${p.hit.includes(p.start+i)?' hit':''}"><span class="g">${p.start+i}</span><span>${hl(l)||' '}</span></div>`).join('');
+  pk.innerHTML=`<div class="pk-hd">${p.op==='grep'?I.search:I.eye}<b class="mono">${esc(p.op==='grep'?'grep '+p.path:p.path)}</b><span class="dim">${esc(p.rg)}</span><span class="flex"></span><span class="dim">${pinned?'pinned · Esc to close':'click to pin'}</span></div><div class="pk-b">${body}</div><div class="pk-ft">${I.eye}<span>${esc(p.note)}</span></div>`;
+  pk.hidden=false;
+  const r=a.getBoundingClientRect(),sl=$('#side').getBoundingClientRect();
+  pk.style.right=(innerWidth-sl.left+8)+'px';
+  pk.style.top=Math.max(40,Math.min(r.top-24,innerHeight-pk.offsetHeight-30))+'px';
+}
+function hidePeek(){$('#peek').hidden=true;if(pinned)pinned.classList.remove('pinned');pinned=null;}
+document.addEventListener('mouseover',e=>{const a=e.target.closest('[data-peek]');if(a&&!pinned){clearTimeout(peekT);peekT=setTimeout(()=>showPeek(a.dataset.peek,a),110);}});
+document.addEventListener('mouseout',e=>{const a=e.target.closest('[data-peek]');if(a&&!pinned&&!a.contains(e.relatedTarget)){clearTimeout(peekT);peekT=setTimeout(()=>{if(!pinned)$('#peek').hidden=true;},180);}});
+$('#peek').onmouseenter=()=>clearTimeout(peekT);
+$('#peek').onmouseleave=()=>{if(!pinned)peekT=setTimeout(()=>{$('#peek').hidden=true;},180);};
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-peek]');
+  if(a){const same=pinned===a;hidePeek();if(!same){pinned=a;a.classList.add('pinned');showPeek(a.dataset.peek,a);}return;}
+  if(pinned&&!e.target.closest('#peek'))hidePeek();
+});
+
+/* ---------- side tabs ---------- */
+function showSide(t){$$('.stab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('#conv').classList.toggle('on',t==='conv');$('#chg').classList.toggle('on',t==='chg');}
+$$('.stab').forEach(b=>b.onclick=()=>showSide(b.dataset.t));
+const ST={pend:['pend','●','pending review'],ok:['ok','✓','approved'],bad:['bad','✗','changes requested']};
+function renderChanges(){
+  const P=S.props,w=S.write;let files,pend=0;
+  if(w&&w.done)files=`<div class="row" data-open="dma"><span class="fi c">C</span><span class="mono">src/dma.c</span><span class="flex"></span><span class="sa">+${Object.keys(w.final.marks).length}</span><span style="color:#e2c08d">M</span></div>`;
+  else if(w)files=`<div class="row" data-open="w"><span class="fi c">C</span><span class="mono">src/dma.c</span><span class="sub">write awaiting your review</span></div>`;
+  else if(P.length)files=`<div class="row" data-open="${P[P.length-1].tab}"><span class="fi c">C</span><span class="mono">src/dma.c</span><span class="sub">proposed · nothing written yet</span></div>`;
+  else files='<div class="empty">No changes yet.</div>';
+  let checks=P.map(p=>{const s=ST[p.status];if(p.status==='pend')pend++;
+    return `<div class="row" data-open="${p.tab}"><span class="ck ${s[0]}">${s[1]}</span><span class="mono">#${p.n} ${p.sym}()</span><span class="flex"></span><span class="sub">rev ${p.rev+1} · ${s[2]}</span></div>`;}).join('');
+  if(w){const need=w.hunks.filter(x=>x.need),ok=need.filter(x=>x.state==='ok').length,s=w.done?ST.ok:ST.pend;if(!w.done)pend++;
+    checks+=`<div class="row" data-open="w"><span class="ck ${s[0]}">${s[1]}</span><span>Write <span class="mono">src/dma.c</span></span><span class="flex"></span><span class="sub">${w.done?`${ok} approved · ${need.length-ok} rejected · 1 auto`:`${need.length} hunks need review · 1 auto-approved`}</span></div>`;}
+  $('#chg').innerHTML='<div class="sec">Files</div>'+files+'<div class="sec">Checks</div>'+(checks||'<div class="empty">Proposals appear here as review checks.</div>')+
+    '<div class="sec">Legend</div><div class="empty"><span class="ck ok">✓</span> approved &nbsp; <span class="ck pend">●</span> pending &nbsp; <span class="ck bad">✗</span> changes requested</div>';
+  $('#chgBadge').textContent=pend||'';
+}
+document.addEventListener('click',e=>{
+  const o=e.target.closest('[data-open]');if(!o)return;const k=o.dataset.open;
+  if(k==='dma')activate('dma');
+  else if(k==='w'){if(S.write){openWriteTab();activate('w');}}
+  else{const p=S.props.find(x=>x.tab===k);if(p){openReviewTab(p);activate(p.tab);}}
+});
+
+/* ---------- proposals (Pair: High) ---------- */
+const P1=[
+  ['dma_desc_t *dma_desc_alloc(void)','Returns a pointer into the static ring; no allocation, safe in thread context.'],
+  ['{',''],
+  ['    uint32_t head = g_head;','Snapshot the producer index once; only this thread writes g_head, so a plain read is enough.'],
+  ['    if (head - g_tail >= DMA_RING_LEN)','Unsigned subtraction stays correct across 2^32 wrap; equals the number of in-flight descriptors.'],
+  ['        return NULL;','Ring full: the caller must back off; we never block in this path.'],
+  ['    dma_desc_t *d = &g_ring[head & (DMA_RING_LEN - 1u)];','Power-of-two mask instead of modulo: one AND, no division on Cortex-M7.'],
+  ['    d->flags = DMA_F_OWNED;','Mark ownership before publishing so the ISR never sees a half-initialised slot.'],
+  ['    g_head = head + 1u;','Publish. On M7 this store is ordered after the flag store for normal memory; see note on barriers.'],
+  ['    return d;',''],
+  ['}','']];
+const P2=[
+  ['void dma_desc_free(dma_desc_t *d)','Called from the ISR after the transfer completes.'],
+  ['{',''],
+  ['    d->flags = 0u;','Clear ownership first; the slot is reusable once tail moves past it.'],
+  ['    g_tail++;','Only the ISR advances g_tail (single consumer), so ++ on the volatile is safe here.'],
+  ['}','']];
+const DMB1=['    __DMB();                        /* order flag store before publish */','Data memory barrier: the ISR on the other bus master must observe OWNED before it can observe the new head.',1];
+const DMB2=['    __DMB();                        /* clear before release */','Barrier: the producer must observe the cleared flag before it can observe the slot as free.',1];
+const RISK_SP='Assumes single producer. If two threads can call this, it needs LDREX/STREX or a critical section.';
+const DEFS=[
+  {n:1,sym:'dma_desc_alloc',revs:[P1,[...P1.slice(0,7),DMB1,...P1.slice(7)]],msgs:['Propose dma_desc_alloc()','Add __DMB() between flag store and publish'],sha:['3f9a1c2','b74e0d9'],
+   risk:[RISK_SP+' Missing: a `__DMB()` between L7 and L8 if `g_ring` is in a non-cacheable/device region.',RISK_SP],
+   reply:'Right — SRAM2 is mapped non-cacheable here, so I\'ll add the barrier.',lead:''},
+  {n:2,sym:'dma_desc_free',revs:[P2,[...P2.slice(0,3),DMB2,...P2.slice(3)]],msgs:['Propose dma_desc_free()','Add __DMB() before releasing the slot'],sha:['5c21e8a','e0d4471'],
+   risk:['',''],reply:'Understood — I\'ll order the flag clear before the slot is released.',lead:'Next, the consumer side: proposing `dma_desc_free()` for the ISR.'}];
+const EXAMPLE={reject:'Add the barrier, the ring is in non-cacheable SRAM2',ask:'Why is this safe when g_head wraps?'};
+const NO_REV='Noted. I don\'t have a better variant than this revision — tell me the exact change, or use Edit / Suggest change and approve your version.';
+const ANS={
+  dmb1:'On the M7, stores to Normal memory can be buffered and drained out of order, and the ISR/DMA side is another observer. In non-cacheable SRAM2 a `__DMB()` between L7 and L8 is what guarantees OWNED is visible before the new head. Code unchanged — Reject with that note if you want it in.',
+  dmb2:'The ISR clears the flag, then advances `g_tail`; the thread only reuses a slot once it sees the new tail. In non-cacheable SRAM2 those two stores can become visible out of order, so a `__DMB()` between them is the conservative choice. Code unchanged.',
+  dmbHas:'The `__DMB()` sits between the flag store and the index store, so any observer that sees the new index also sees the flag. `__DSB()` is not needed: we only need ordering, not completion. Code unchanged.',
+  wrap:'`g_head` and `g_tail` are free-running uint32_t. `head - g_tail` is computed modulo 2^32, so after the counters wrap it is still the in-flight count; masking with `DMA_RING_LEN - 1u` works because 32 divides 2^32. Code unchanged.',
+  gen1:'It is a single-producer/single-consumer ring: only thread code writes `g_head`, only the ISR writes `g_tail`. Each side reads the other\'s index once and writes only its own, so no lock or atomic read-modify-write is needed. Code unchanged.',
+  gen2:'`dma_desc_free()` runs only in the ISR, the single consumer. `g_tail++` on a volatile is a load/add/store, which is fine because nothing else writes `g_tail`. Code unchanged.'};
+function answer(p,q){
+  if(/barrier|dmb|order|cache|sram/i.test(q))return cur(p).some(l=>l[2])?ANS.dmbHas:p.n===1?ANS.dmb1:ANS.dmb2;
+  if(/wrap|overflow|2\^?32|unsigned|modulo/i.test(q))return ANS.wrap;
+  return p.n===1?ANS.gen1:ANS.gen2;
+}
+const cur=p=>p.revs[p.rev];
+const codeAt=(p,i)=>p.edits?p.edits[i]:cur(p)[i][0];
+const isEdited=p=>!!p.edits&&p.edits.some((c,i)=>c!==cur(p)[i][0]);
+const nCm=p=>Object.values(p.cm).reduce((a,b)=>a+b.length,0);
+const canSend=p=>!!(p.draft.trim()||(p.mode==='reject'&&nCm(p)));
+const keyLabel=k=>k[0]==='a'?'L'+(+k.slice(1)+1):'dma.c:'+k.slice(1);
+const notes=p=>cur(p).map((l,i)=>l[1]?i:-1).filter(i=>i>=0);
+const PILL={pend:'<span class="pill pend">● Pending review</span>',ok:'<span class="pill ok">✓ Approved</span>',bad:'<span class="pill bad">✗ Changes requested</span>'};
+function base(p){
+  const after=[12,13].map(o=>({o,c:ORIG[o-1]}));
+  if(p.n===1)return{before:[7,8,9,10,11].map(n=>({o:n,n,c:ORIG[n-1]})),start:12,after,hdr:'void dma_init(void)'};
+  const a=S.props[0].final,L=a.length;
+  return{before:[[a[L-2],10+L],[a[L-1],11+L],['',12+L]].map(([c,n])=>({o:'',n,c,virt:1})),start:13+L,after,hdr:'after dma_desc_alloc() — approved #1, not written yet'};
+}
+const hh=t=>`<div class="dr hh"><span class="o"></span><span class="nn"></span><span class="cd" style="grid-column:3/-1">${esc(t)}</span></div>`;
+function drow(cls,o,n,mk,cd,key,tag,attr){
+  return `<div class="dr ${cls}"><span class="o">${o}</span><span class="nn">${n}</span><span class="mk">${mk}</span><span class="cd"${attr||''}>${cd||' '}</span>${tag||''}`+
+    (key?`<button class="plus" data-act="reply" data-key="${key}" tabindex="-1" title="Reply on this line">+</button>`:'')+'</div>';
+}
+function noteCm(p,i){
+  const l=cur(p)[i];if(!l[1])return'';const r2=l[2]&&p.rev>0;
+  return `<div class="cm${p.all||p.open.has(i)?' open':''}${r2?' r2':''}${p.focus===i?' focus':''}"><div class="cm-one" data-act="tog" data-i="${i}" title="Click to expand"><span class="av">omc</span><span class="ln">L${i+1}</span><span class="tx">${md(l[1])}</span>${r2?'<span class="pill pend">new in rev 2</span>':''}</div>`+
+    (p.wait?`<div class="cm-act"><button class="btn sm" data-act="reply" data-key="a${i}">Reply</button><button class="btn sm" data-act="sug" data-i="${i}">Suggest change</button></div>`:'')+'</div>';
+}
+function userCm(p,k){
+  return (p.cm[k]||[]).map((t,j)=>`<div class="cm you open"><div class="cm-one"><span class="av you">you</span><span class="ln">${keyLabel(k)}</span><span class="tx">${md(t)}</span><span class="pill pend">pending</span>`+
+    (p.wait?`<button class="ib" data-act="delc" data-key="${k}" data-j="${j}" title="Delete comment">×</button>`:'')+'</div></div>').join('');
+}
+function boxHtml(p,k){
+  const b=p.box;if(!b||b.key!==k)return'';const sug=b.kind==='sug';
+  return `<div class="cm open"><div class="cm-box"><span class="dim" style="font-size:11.5px">${sug?'Suggest a replacement for '+keyLabel(k)+' — applied to the proposal, then Approve edited':'Reply on '+keyLabel(k)+' — goes to omc as change request when you Reject'}</span>`+
+    `<textarea class="ta boxta${sug?' code':''}" rows="${sug?1:2}" spellcheck="${!sug}" placeholder="What should change on this line?">${esc(b.draft)}</textarea>`+
+    `<div class="brow"><button class="btn pri sm" data-act="${sug?'apply':'addc'}">${sug?'Apply suggestion':'Add review comment'}</button><button class="btn sm" data-act="cancel">Cancel</button><span class="hint">Ctrl+Enter · Esc</span></div></div></div>`;
+}
+const after=(p,k)=>userCm(p,k)+boxHtml(p,k);
+function rowsFull(p){
+  const b=base(p),L=cur(p),can=p.wait;
+  const oS=b.before[0].o||b.after[0].o,oC=b.before.filter(x=>x.o).length+b.after.length,nC=b.before.length+L.length+1+b.after.length;
+  let s=hh(`@@ -${oS},${oC} +${b.before[0].n},${nC} @@ ${b.hdr}`);
+  b.before.forEach(x=>{const k='c'+x.n;s+=drow('ctx'+(x.virt?' virt':''),x.o,x.n,' ',hl(x.c),can&&k,x.virt?'<span class="tag dim">from #1 · not written yet</span>':'')+after(p,k);});
+  L.forEach((l,i)=>{const k='a'+i,c=codeAt(p,i),ed=!!p.edits&&c!==l[0],r2=l[2]&&p.rev>0;
+    const tag=ed?`<span class="tag dim">${p.sug.has(i)?'your suggestion':'edited by you'}</span>`:r2?'<span class="tag">new in rev 2</span>':'';
+    s+=drow('add'+(r2?' r2':''),'',b.start+i,'+',p.editing?esc(c):hl(c),can&&!p.editing&&k,tag,p.editing?` contenteditable="true" spellcheck="false" data-i="${i}"`:'')+noteCm(p,i)+after(p,'a'+i);});
+  s+=drow('add','',b.start+L.length,'+','');
+  b.after.forEach((x,j)=>{const n=b.start+L.length+1+j,k='c'+n;s+=drow('ctx',x.o,n,' ',hl(x.c),can&&k)+after(p,k);});
+  return s;
+}
+function rowsInter(p){
+  let o=0,s=hh(`@@ rev 1 → rev ${p.rev+1} @@ ${p.msgs[p.rev]}`);
+  cur(p).forEach((l,i)=>{if(l[2])s+=drow('add r2','',i+1,'+',hl(l[0]),'','<span class="tag">rev 2</span>')+noteCm(p,i);else{o++;s+=drow('ctx',o,i+1,' ',hl(l[0]));}});
+  return s;
+}
+function renderReview(p){
+  if(!p.pane)return;
+  const L=cur(p),risk=p.risk[p.rev],nc=nCm(p),ed=isEdited(p);
+  const tl=p.tl.map((x,j)=>x.k==='commit'
+    ?`<div class="tli"><span class="sha">${p.sha[x.r]}</span><b>omc</b> ${x.r?'pushed':'proposed'} rev ${x.r+1}: ${md(p.msgs[x.r])} <span class="dim">· ${p.revs[x.r].length} lines</span>`+
+      (x.r>0&&x.r===p.rev?`<button class="btn sm${p.inter?' on':''}" data-act="inter">${p.inter?'Show full diff':'View changes since rev 1'}</button>`:'')+'</div>'
+    :`<div class="tli ${x.k}" data-j="${j}">${x.html}</div>`).join('');
+  let v;
+  if(p.status==='ok')v=`<div class="vrow"><span class="pill ok">✓ You approved rev ${p.rev+1}${p.editedOk?' (edited)':''}</span><span class="dim">omc will include it in the write to <span class="mono">src/dma.c</span>.</span></div>`;
+  else if(!p.wait)v='<div class="vrow"><span class="shim">omc is working on your review…</span></div>';
+  else{
+    let panel='';
+    if(p.mode){const rj=p.mode==='reject';
+      panel=`<div class="vpanel"><span class="lbl">${rj?'Request changes — tell omc what to change. It re-proposes as a new revision.':'Ask about this proposal — omc answers in the thread; the code will not change.'}</span>`+
+        `<textarea class="ta vta" rows="2" placeholder="e.g. ${esc(EXAMPLE[p.mode])}">${esc(p.draft)}</textarea>`+
+        `<div class="brow"><button class="exch" data-act="ex">Use example: “${esc(EXAMPLE[p.mode])}”</button>${rj&&nc?`<span class="dim">+ ${nc} line comment${nc>1?'s':''} included</span>`:''}<span class="flex"></span>`+
+        `<button class="btn sm" data-act="cancelv">Cancel</button><button class="btn pri sm" data-act="send"${canSend(p)?'':' disabled'}>Send <kbd>Ctrl+Enter</kbd></button></div></div>`;}
+    v=panel+`<div class="vrow"><span class="lbl">Your review · rev ${p.rev+1}</span><button class="btn ok" data-act="approve">${ed||p.editing?'Approve edited':'Approve'} <kbd>A</kbd></button>`+
+      `<button class="btn${p.editing?' on':''}" data-act="edit">${p.editing?'Edit: done':'Edit'} <kbd>E</kbd></button>`+
+      `<button class="btn bad${p.mode==='reject'?' on':''}" data-act="reject">Reject — request changes <kbd>R</kbd></button>`+
+      `<button class="btn${p.mode==='ask'?' on':''}" data-act="ask">Ask <kbd>Q</kbd></button>`+
+      `<span class="vhint">${nc?nc+' pending line comment'+(nc>1?'s':'')+' — sent with Reject':p.editing?'Edit lines in place · Esc to stop':'J/K comments · C reply · S suggest · X expand all'}</span></div>`;
+  }
+  p.pane.innerHTML=`<div class="rv"><h2>${I.review}<span class="mono">${p.sym}()</span><span class="num">#${p.n}</span>${PILL[p.status]}</h2>`+
+    `<div class="meta"><span class="av">omc</span><span>omc wants to add <b class="sa">+${L.length+1}</b> lines to <span class="mono">src/dma.c</span></span><span>·</span><span>rev ${p.rev+1}</span><span>·</span><span>Pair: High — nothing is written until you approve</span></div>`+
+    `<div class="tline">${tl}</div>`+(risk?`<div class="risk"><span style="color:var(--warn)">⚠</span><div><b>Risk</b> · ${md(risk)}</div></div>`:'')+
+    `<div class="fbox"><div class="fhd"><span class="fp">src/dma.c</span><span class="sa">+${L.length+1}</span>${p.inter?'<span class="pill pend">changes since rev 1</span>':''}<span class="flex"></span>`+
+    `<span class="dim">${notes(p).length} explanations</span><button class="btn sm" data-act="all">${p.all?'Collapse all':'Expand all'} <kbd>X</kbd></button></div>`+
+    `<div class="fbody"><div class="dlist">${p.inter&&p.rev>0?rowsInter(p):rowsFull(p)}</div></div></div></div><div class="verdict"><div class="vin">${v}</div></div>`;
+  const ta=p.pane.querySelector('.boxta');if(ta&&p.focusBox){ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);}
+  const vt=p.pane.querySelector('.vta');if(vt&&p.focusV){vt.focus();vt.setSelectionRange(vt.value.length,vt.value.length);}
+  if(p.editing&&p.focusEd){const c=p.pane.querySelector('.cd[contenteditable]');if(c)c.focus();}
+  const f=p.pane.querySelector('.cm.focus');if(f&&p.scrollF)f.scrollIntoView({block:'nearest'});
+  p.focusBox=p.focusV=p.focusEd=p.scrollF=false;
+}
+function reviewAct(p,act,b){
+  if(!p.wait&&!['tog','all','inter'].includes(act))return;
+  const i=+b.dataset.i;
+  switch(act){
+    case 'tog':if(p.open.has(i))p.open.delete(i);else p.open.add(i);p.focus=i;break;
+    case 'all':p.all=!p.all;if(!p.all)p.open.clear();break;
+    case 'inter':p.inter=!p.inter;if(p.inter){p.editing=false;p.box=null;}break;
+    case 'reply':p.box={kind:'reply',key:b.dataset.key,draft:''};p.focusBox=true;break;
+    case 'sug':p.box={kind:'sug',key:'a'+i,draft:codeAt(p,i)};p.inter=false;p.editing=false;p.focusBox=true;break;
+    case 'addc':{const t=p.box.draft.trim();if(!t)return;(p.cm[p.box.key]=p.cm[p.box.key]||[]).push(t);p.box=null;break;}
+    case 'apply':{const j=+p.box.key.slice(1);p.edits=p.edits||cur(p).map(l=>l[0]);p.edits[j]=p.box.draft.replace(/\n/g,' ');p.sug.add(j);p.box=null;break;}
+    case 'cancel':p.box=null;break;
+    case 'delc':p.cm[b.dataset.key].splice(+b.dataset.j,1);if(!p.cm[b.dataset.key].length)delete p.cm[b.dataset.key];break;
+    case 'edit':if(p.editing)p.editing=false;else{p.edits=p.edits||cur(p).map(l=>l[0]);p.editing=true;p.inter=false;p.box=null;p.focusEd=true;}break;
+    case 'reject':case 'ask':p.mode=p.mode===act?null:act;p.draft='';p.focusV=!!p.mode;break;
+    case 'ex':p.draft=EXAMPLE[p.mode];p.focusV=true;break;
+    case 'cancelv':p.mode=null;break;
+    case 'approve':p.editing=false;decide({kind:'approve'});return;
+    case 'send':if(canSend(p))decide({kind:p.mode,text:p.draft.trim()});return;
+    default:return;
+  }
+  renderReview(p);
+}
+function reviewKey(p,e){
+  const k=e.key.toLowerCase(),N=notes(p),map={a:'approve',e:'edit',r:'reject',q:'ask',x:'all'};
+  if(e.shiftKey)return;
+  if(map[k]){e.preventDefault();reviewAct(p,map[k],{dataset:{}});return;}
+  if((k==='j'||k==='k')&&!p.inter){e.preventDefault();let j=N.indexOf(p.focus);
+    j=k==='j'?Math.min(N.length-1,j+1):Math.max(0,j-1);p.focus=N[j];p.open.add(p.focus);p.scrollF=true;renderReview(p);return;}
+  if((k==='c'||k==='s')&&p.focus>=0&&!p.inter){e.preventDefault();reviewAct(p,k==='c'?'reply':'sug',{dataset:{key:'a'+p.focus,i:String(p.focus)}});}
+}
+function openReviewTab(p){
+  const t=addTab(p.tab,'Review #'+p.n+' · '+p.sym+'<span class="tdot"></span>',I.review,`OMCode Review <span>›</span> #${p.n} <span>›</span> <span class="mono">${p.sym}()</span>`,true);
+  if(p.pane!==t.pane){p.pane=t.pane;p.tabEl=t.el;renderReview(p);}
+  updCard(p);return t;
+}
+function updCard(p){
+  if(p.tabEl)p.tabEl.querySelector('.tdot').className='tdot '+(p.status==='pend'?'':p.status);
+  if(p.card)p.card.innerHTML=`<div class="rc-hd">${I.review}<b>omc requested your review</b><span class="flex"></span>${PILL[p.status]}</div>`+
+    `<div class="rc-b"><code>${p.sym}()</code><span>src/dma.c</span><span class="sa">+${cur(p).length+1}</span><span>rev ${p.rev+1}</span><span class="flex"></span><button class="btn sm" data-open="${p.tab}">Open review</button></div>`;
+}
+async function runProposal(def,t){
+  const p=Object.assign({},def,{rev:0,status:'pend',tl:[{k:'commit',r:0}],open:new Set(),all:false,edits:null,editing:false,sug:new Set(),cm:{},box:null,
+    mode:null,draft:'',inter:false,focus:-1,wait:false,tab:'p'+def.n,pane:null,tabEl:null,card:null,final:null,editedOk:false});
+  S.props.push(p);
+  if(def.lead&&!await stream(addOmc(),def.lead,t))return false;
+  p.card=push(h('div','rcard'));
+  openReviewTab(p);activate(p.tab);
+  for(;;){
+    p.wait=true;renderReview(p);updCard(p);renderChanges();
+    setBusy(false,`● Waiting for your review of <span class="mono">${p.sym}()</span> — Approve, Edit, Reject or Ask in the editor`);
+    const d=await waitUser(t);if(!d)return false;
+    p.wait=false;p.mode=null;p.box=null;setBusy(true);
+    const cms=Object.entries(p.cm).flatMap(([k,a])=>a.map(x=>keyLabel(k)+': '+x));
+    const cmsHtml=cms.length?'<ul style="margin:4px 0 0;padding-left:18px">'+cms.map(x=>'<li>'+md(x)+'</li>').join('')+'</ul>':'';
+    if(d.kind==='approve'){
+      const ed=isEdited(p);p.final=cur(p).map((l,i)=>codeAt(p,i));p.status='ok';p.editedOk=ed;p.editing=false;
+      p.tl.push({k:'ok',html:`<b>You</b> approved rev ${p.rev+1}${ed?' with your edits':''}${cms.length?'<div class="bub">Notes for omc:'+cmsHtml+'</div>':''}`});p.cm={};
+      renderReview(p);updCard(p);renderChanges();
+      addEvent('ok',I.check,`You approved <code class="mono">${p.sym}()</code> rev ${p.rev+1}${ed?' (edited)':''}`);
+      return sleep(700,t);
+    }
+    if(d.kind==='ask'){
+      p.tl.push({k:'q',html:`<b>You</b> asked<div class="bub">${md(d.text)}</div>`});
+      const j=p.tl.push({k:'a',html:'<b>omc</b> answered <span class="dim">· code unchanged</span><div class="bub"><span class="sx"><span class="shim">thinking…</span></span></div>'})-1;
+      renderReview(p);addEvent('q',I.q,`You asked about <code class="mono">${p.sym}()</code> — answered in the review thread`);
+      const ans=answer(p,d.text);
+      if(!await sleep(600,t)||!await stream(p.pane.querySelector('.tli[data-j="'+j+'"] .sx'),ans,t))return false;
+      p.tl[j].html=p.tl[j].html.replace(/<span class="sx">.*<\/span><\/div>$/,md(ans)+'</div>');
+      continue;
+    }
+    p.status='bad';
+    p.tl.push({k:'bad',html:`<b>You</b> requested changes on rev ${p.rev+1}<div class="bub">${d.text?md(d.text):''}${cmsHtml}</div>`});
+    p.cm={};p.edits=null;p.sug=new Set();p.focus=-1;
+    renderReview(p);updCard(p);renderChanges();
+    addUser(`<span class="dim">Requested changes on</span> <code>${p.sym}()</code><br>${d.text?md(d.text):''}${cmsHtml}`);
+    if(!await sleep(700,t))return false;
+    const more=p.rev+1<p.revs.length;
+    if(!await stream(addOmc(),more?p.reply:NO_REV,t)||!await sleep(900,t))return false;
+    if(more){p.rev++;p.tl.push({k:'commit',r:p.rev});p.open=new Set(notes(p).filter(i=>cur(p)[i][2]));p.focus=[...p.open][0];
+      addEvent('',I.commit,`omc pushed rev ${p.rev+1} of <code class="mono">${p.sym}()</code>: ${md(p.msgs[p.rev])}`);}
+    else p.tl.push({k:'a',html:'<b>omc</b> replied<div class="bub">'+md(NO_REV)+'</div>'});
+    p.status='pend';p.inter=false;
+  }
+}
+
+/* ---------- the write (Pair: Medium hunks) ---------- */
+const FINAL='Done. `dma_desc_alloc`/`dma_desc_free` are in `src/dma.c`; `dma_init` now clears the ring. Build: `make -j8` (not run — you asked me to stop before flashing).';
+function buildHunks(){
+  const ins=[...S.props[0].final,'',...S.props[1].final,''];
+  return[
+    {need:1,state:null,cm:'',box:false,at:'@@ -1,2 +1,3 @@',title:'Adds <code>#include &lt;string.h&gt;</code>',rows:[['add','',1,'#include <string.h>'],['ctx',1,2,ORIG[0]],['ctx',2,3,ORIG[1]]]},
+    {need:1,state:null,cm:'',box:false,at:'@@ -7,4 +8,5 @@ void dma_init(void)',title:'Changes <code>dma_init()</code>',
+     rows:[['ctx',7,8,ORIG[6]],['ctx',8,9,ORIG[7]],['del',9,'',ORIG[8]],['add','',10,'    memset(g_ring, 0, sizeof g_ring);'],['add','',11,'    g_head = g_tail = 0u;'],['ctx',10,12,ORIG[9]]]},
+    {need:0,show:false,at:`@@ -11,1 +13,${ins.length+1} @@`,title:'Adds <code>dma_desc_alloc()</code> and <code>dma_desc_free()</code>',rows:[['ctx',11,13,''],...ins.map((c,i)=>['add','',14+i,c])]}];
+}
+function finalFile(){
+  const[h1,h2]=S.write.hunks,lines=[],marks={},add=(c,m)=>{if(m)marks[lines.length]=m;lines.push(c);};
+  if(h1.state==='ok')add('#include <string.h>','a');
+  ORIG.slice(0,8).forEach(c=>add(c));
+  if(h2.state==='ok')add('    memset(g_ring, 0, sizeof g_ring);','a');
+  ORIG.slice(8,11).forEach(c=>add(c));
+  [...S.props[0].final,'',...S.props[1].final,''].forEach(c=>add(c,'a'));
+  ORIG.slice(11).forEach(c=>add(c));
+  return{lines,marks};
+}
+const revLabel=p=>`#${p.n} (rev ${p.rev+1}${p.editedOk?', edited':''})`;
+function renderWrite(){
+  const w=S.write;if(!w||!w.pane)return;
+  const need=w.hunks.filter(x=>x.need),dec=need.filter(x=>x.state).length;
+  const hk=w.hunks.map((x,i)=>{
+    let hd=`<div class="hk-hd"><span class="at">${esc(x.at)}</span><span>${x.title}</span>`;
+    if(x.need)hd+=`<span class="why">· not covered by an approved proposal</span><span class="flex"></span>`+
+      (x.state==='ok'?'<span class="pill ok">✓ approved</span>':x.state==='bad'?'<span class="pill bad">✗ rejected</span>':'<span class="pill pend">● needs review</span>')+
+      (w.done?'':`<button class="btn sm${x.state==='ok'?' on':''}" data-act="hok" data-h="${i}">Approve</button><button class="btn sm bad${x.state==='bad'?' on':''}" data-act="hbad" data-h="${i}">Reject</button><button class="btn sm" data-act="hcm" data-h="${i}">Comment</button>`);
+    else hd+=`<span class="flex"></span><span class="pill auto">✓ matches approved proposal ${revLabel(S.props[0])} · ${revLabel(S.props[1])}</span><button class="btn sm" data-act="hshow" data-h="${i}">${x.show?'Hide lines':'Show '+(x.rows.length-1)+' lines'}</button>`;
+    const rows=x.rows.map(([k,o,n,c])=>drow(k,o,n,k==='add'?'+':k==='del'?'−':' ',hl(c))).join('');
+    const cm=x.box?`<div class="cm open"><div class="cm-box"><textarea class="ta hta" data-h="${i}" rows="2" placeholder="Comment on this hunk (sent to omc with your review)">${esc(x.cm)}</textarea><div class="brow"><button class="btn pri sm" data-act="hsave" data-h="${i}">Save comment</button><button class="btn sm" data-act="hcancel" data-h="${i}">Cancel</button><span class="hint">Esc</span></div></div></div>`
+      :x.cm&&x.cm.trim()?`<div class="cm you open"><div class="cm-one"><span class="av you">you</span><span class="tx">${md(x.cm)}</span></div></div>`:'';
+    return `<div class="hk ${x.need?(x.state||''):'auto'}${x.show?' show':''}${x.need&&w.focus===i&&!w.done?' focus':''}">${hd}</div><div class="hk-b"><div class="fbody"><div class="dlist">${rows}</div></div></div>${cm}</div>`;
+  }).join('');
+  w.pane.innerHTML=`<div class="rv"><h2>${I.diff}Write <span class="mono">src/dma.c</span>${w.done?'<span class="pill ok">✓ Review submitted</span>':'<span class="pill pend">● Needs review</span>'}</h2>`+
+    `<div class="meta"><span class="av">omc</span><span>omc wants to write 3 hunks · <b>${need.length} need your review</b> · 1 auto-approved because it matches what you already approved</span></div>`+
+    `<div class="wtop">${w.done?'':'<button class="btn sm" data-act="wallok">Approve all <kbd>⇧A</kbd></button><button class="btn sm bad" data-act="wallbad">Reject all <kbd>⇧R</kbd></button>'}<span class="flex"></span>`+
+    `<span class="dim">${dec}/${need.length} decided</span><button class="btn pri" data-act="wsubmit"${dec<need.length||w.done?' disabled':''}>Submit review <kbd>Ctrl+Enter</kbd></button></div>`+
+    `<div class="fbox"><div class="fhd"><span class="fp">src/dma.c</span><span class="sa">+${w.hunks.reduce((a,x)=>a+x.rows.filter(r=>r[0]==='add').length,0)}</span><span class="sd">−1</span><span class="flex"></span><span class="hint">J/K hunk · A/R decide · C comment</span></div><div style="padding:10px 10px 0">${hk}</div></div></div>`;
+  if(w.tabEl)w.tabEl.querySelector('.tdot').className='tdot'+(w.done?' ok':'');
+  const ta=w.pane.querySelector('.hta');if(ta&&w.focusBox){ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);}
+  w.focusBox=false;
+}
+function writeAct(act,b){
+  const w=S.write,i=+b.dataset.h,x=w.hunks[i];
+  if(act==='hshow'){x.show=!x.show;renderWrite();return;}
+  if(w.done)return;
+  switch(act){
+    case 'hok':case 'hbad':{const s=act==='hok'?'ok':'bad';x.state=x.state===s?null:s;w.focus=i;
+      if(x.state){const nx=w.hunks.findIndex(y=>y.need&&!y.state);if(nx>=0)w.focus=nx;}break;}
+    case 'hcm':x.box=!x.box;w.focus=i;w.focusBox=x.box;break;
+    case 'hsave':x.box=false;break;
+    case 'hcancel':x.box=false;x.cm='';break;
+    case 'wallok':case 'wallbad':w.hunks.forEach(y=>{if(y.need)y.state=act==='wallok'?'ok':'bad';});break;
+    case 'wsubmit':if(w.hunks.every(y=>!y.need||y.state))decide({kind:'submit'});return;
+    default:return;
+  }
+  renderWrite();renderChanges();
+}
+function writeKey(e){
+  const w=S.write;if(w.done)return;
+  const k=e.key.toLowerCase(),idx=w.hunks.map((x,i)=>x.need?i:-1).filter(i=>i>=0);
+  if(e.shiftKey){if(k==='a'||k==='r'){e.preventDefault();writeAct(k==='a'?'wallok':'wallbad',{dataset:{}});}return;}
+  if(k==='j'||k==='k'){e.preventDefault();let j=idx.indexOf(w.focus);j=k==='j'?Math.min(idx.length-1,j+1):Math.max(0,j-1);w.focus=idx[j];renderWrite();return;}
+  const m={a:'hok',r:'hbad',c:'hcm'}[k];if(m){e.preventDefault();writeAct(m,{dataset:{h:String(w.focus)}});}
+}
+function openWriteTab(){
+  const w=S.write,t=addTab('w','Write · dma.c<span class="tdot"></span>',I.diff,'OMCode Review <span>›</span> Write <span>›</span> <span class="mono">src/dma.c</span>',true);
+  if(w.pane!==t.pane){w.pane=t.pane;w.tabEl=t.el;renderWrite();}
+  return t;
+}
+function updWriteCard(){
+  const w=S.write;
+  w.card.innerHTML=`<div class="rc-hd">${I.diff}<b>Write <span class="mono">src/dma.c</span></b><span class="flex"></span>${w.done?'<span class="pill ok">✓ Reviewed</span>':'<span class="pill pend">● 2 hunks need review</span>'}</div>`+
+    `<div class="rc-b"><span>3 hunks · 1 auto-approved (matches your approved proposals)</span><span class="flex"></span><button class="btn sm" data-open="w">Open diff</button></div>`;
+}
+async function runWrite(t){
+  if(!await stream(addOmc(),'Both functions approved. Writing `src/dma.c` — two hunks are not covered by a proposal, so they need your review.',t))return false;
+  S.write={hunks:buildHunks(),focus:0,done:false,pane:null,tabEl:null,card:push(h('div','rcard'))};
+  updWriteCard();openWriteTab();activate('w');renderChanges();
+  setBusy(false,'● Waiting for your review of the write — 2 hunks in <span class="mono">src/dma.c</span>');
+  if(!await waitUser(t))return false;
+  const w=S.write,need=w.hunks.filter(x=>x.need),ok=need.filter(x=>x.state==='ok').length,bad=need.length-ok;
+  w.done=true;w.final=finalFile();setBusy(true);renderWrite();updWriteCard();renderChanges();
+  addEvent(bad?'bad':'ok',bad?I.x:I.check,`You reviewed the write: ${ok} approved · ${bad} rejected · 1 auto-approved`);
+  const cms=need.filter(x=>x.cm.trim()).map(x=>`<li><span class="mono dim">${esc(x.at)}</span> ${md(x.cm.trim())}</li>`).join('');
+  if(cms)addUser('<span class="dim">Hunk comments</span><ul style="margin:4px 0 0;padding-left:18px">'+cms+'</ul>');
+  if(!await sleep(700,t))return false;
+  TABS[0].pane.innerHTML=renderFile(w.final.lines,w.final.marks);
+  $('.tr[data-path="src/dma.c"] .dec').textContent='M';
+  activate('dma');
+  TABS[0].pane.querySelectorAll('.lr.a').forEach(r=>r.classList.add('flash'));
+  setTimeout(()=>TABS[0].pane.querySelectorAll('.lr.flash').forEach(r=>r.classList.remove('flash')),1400);
+  addEvent('ok',I.check,'Wrote <span class="mono">src/dma.c</span> · '+Object.keys(w.final.marks).length+' lines added');
+  let txt=FINAL;
+  if(w.hunks[1].state!=='ok')txt=txt.replace('`dma_init` now clears the ring','`dma_init` is unchanged (you rejected the memset)');
+  if(bad)txt='I dropped the hunk'+(bad>1?'s':'')+' you rejected. '+txt;
+  if(w.hunks[0].state!=='ok'&&w.hunks[1].state==='ok')txt+=' Note: without `<string.h>`, `memset` is implicitly declared — `-Werror` will stop the build.';
+  return stream(addOmc(),txt,t);
+}
+
+/* ---------- editor-area delegation & keyboard ---------- */
+$('#panes').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const pane=b.closest('.pane');
+  const p=S.props.find(x=>x.pane===pane);if(p){reviewAct(p,b.dataset.act,b);return;}
+  if(S.write&&S.write.pane===pane)writeAct(b.dataset.act,b);
+});
+$('#panes').addEventListener('input',e=>{
+  const el=e.target,pane=el.closest('.pane'),p=S.props.find(x=>x.pane===pane);
+  if(p){
+    if(el.matches('.cd[contenteditable]'))p.edits[+el.dataset.i]=el.textContent;
+    else if(el.matches('.boxta'))p.box.draft=el.value;
+    else if(el.matches('.vta')){p.draft=el.value;const s=pane.querySelector('[data-act="send"]');if(s)s.disabled=!canSend(p);}
+  }else if(S.write&&el.matches('.hta'))S.write.hunks[+el.dataset.h].cm=el.value;
+});
+document.addEventListener('keydown',e=>{
+  const tg=e.target,typing=!!tg.closest('textarea,input,select,[contenteditable="true"]');
+  const p=S.props.find(x=>x.tab===S.active),w=S.write&&S.active==='w'?S.write:null;
+  if(e.key==='Escape'){
+    if(!$('#peek').hidden){hidePeek();return;}
+    if($('#about').open){$('#about').open=false;return;}
+    if(p&&p.wait){if(p.box)p.box=null;else if(p.editing)p.editing=false;else if(p.mode)p.mode=null;else return;renderReview(p);}
+    else if(w&&!w.done){w.hunks.forEach(x=>{x.box=false;});renderWrite();}
+    return;
+  }
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){
+    if(p&&p.wait){e.preventDefault();if(tg.matches('.boxta')&&p.box)reviewAct(p,p.box.kind==='sug'?'apply':'addc',{dataset:{}});else if(p.mode)reviewAct(p,'send',{dataset:{}});}
+    else if(w){e.preventDefault();if(tg.matches('.hta'))writeAct('hsave',{dataset:{h:tg.dataset.h}});else writeAct('wsubmit',{dataset:{}});}
+    return;
+  }
+  if(e.key==='Enter'&&tg.matches('.cd[contenteditable]')){e.preventDefault();return;}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='b'){e.preventDefault();toggleExplorer();return;}
+  if(typing||e.ctrlKey||e.metaKey||e.altKey)return;
+  const cl=tg.closest('[data-peek],.actv-hd');
+  if(e.key==='Enter'&&cl){e.preventDefault();cl.click();return;}
+  if(p)reviewKey(p,e);else if(w)writeKey(e);
+});
+
+/* ---------- scenario ---------- */
+async function play(){
+  resetAll();const t=S.run;
+  $('#play').disabled=true;setBusy(true);
+  addUser(md(USER_MSG));
+  if(!await sleep(700,t))return;
+  const th=push(h('details','think','<summary><span class="chev">›</span><span class="tl shim">Thinking…</span></summary><p>'+md(THINK)+'</p>'));
+  if(!await sleep(1600,t))return;
+  th.querySelector('.tl').className='tl';th.querySelector('.tl').textContent='Thought for 2s';
+  if(!await sleep(400,t))return;
+  const g=addActivity();
+  for(const k of ['h','c','g','b']){
+    if(!await sleep(650,t))return;
+    g.add(k);
+    if(PEEK[k].path==='src/dma.c')TABS[0].el.classList.add('seen');
+    if(PEEK[k].op==='read')markSeen(PEEK[k].path);
+  }
+  if(!await sleep(500,t))return;
+  g.done();
+  if(!await stream(addOmc(),TEXT6,t))return;
+  for(const d of DEFS){if(!await runProposal(d,t))return;}
+  if(!await runWrite(t))return;
+  setBusy(false);$('#play').disabled=false;
+}
+
+function resetAll(){
+  S.run++;decide(null);hidePeek();
+  conv.innerHTML='';S.props=[];S.write=null;
+  while(TABS.length>1)closeTab(TABS[TABS.length-1].id);
+  TABS[0].pane.innerHTML=renderFile(ORIG);TABS[0].pane.scrollTop=0;TABS[0].el.classList.remove('seen');
+  activate('dma');renderTree();renderChanges();setBusy(false);$('#play').disabled=false;
+}
+
+$('#play').onclick=play;
+$('#reset').onclick=resetAll;
+$('#speed').onclick=()=>{S.speed=S.speed===1?3:1;$('#speed').textContent=S.speed+'x';};
+$('#send').onclick=()=>{
+  if(S.busy){S.run++;decide(null);setBusy(false);$('#play').disabled=false;addEvent('bad',I.x,'Stopped by you.');return;}
+  const v=$('#input').value.trim();if(!v)return;$('#input').value='';addUser(md(v));
+  const o=addOmc();o.innerHTML=md('This mock only scripts one scenario — press ▶ Play scenario to watch the review flow.');
+};
+$('#input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click();}});
+
+addTab('dma','dma.c','<span class="fi c">C</span>','src <span>›</span> <span class="fi c">C</span> dma.c <span>›</span> <span class="dim">ƒ</span> dma_init',false);
+resetAll();
+</script>
+</body>
+</html>

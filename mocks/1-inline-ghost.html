@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMCode mock 1 — Inline Ghost</title>
+<style>
+/* C must read literally: no -> or |= ligatures */
+*{font-variant-ligatures:none;font-feature-settings:\"liga\" 0,\"calt\" 0}
+:root{--ed:#1e1e1e;--side:#181818;--bd:#2b2b2b;--fg:#cccccc;--dim:#8b8b8b;--acc:#0078d4;--link:#4daafc;--ins:rgba(35,134,54,.25);--del:rgba(218,54,51,.22);--warn:#cca700;
+--mono:ui-monospace,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;--ui:system-ui,-apple-system,"Segoe UI",Ubuntu,"Helvetica Neue",Arial,sans-serif;--lh:19px;--t:.16s;--chatw:clamp(340px,26vw,440px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ed);color:var(--fg);font:13px/1.4 var(--ui)}
+button{font:inherit;color:inherit}
+#app{display:grid;grid-template-rows:30px minmax(0,1fr) 22px;width:100vw;height:100vh}
+.dim{color:var(--dim)}
+code{font:12px var(--mono);background:#ffffff12;border-radius:3px;padding:0 4px;color:#d7ba7d}
+kbd{font:10px/14px var(--mono);color:#b5b5b5;background:#ffffff12;border:1px solid #ffffff1c;border-radius:3px;padding:0 4px}
+/* title bar */
+#title{display:flex;align-items:center;gap:10px;background:var(--side);border-bottom:1px solid var(--bd);padding:0 8px;font-size:12px;user-select:none;position:relative}
+#title .logo{width:16px;height:16px;border-radius:3px;background:linear-gradient(135deg,#0078d4,#4daafc)}
+#title .menu span{color:#9d9d9d;padding:0 5px}
+#cc{flex:0 1 380px;margin:0 auto;height:22px;border:1px solid #3c3c3c;border-radius:6px;background:#222;color:var(--dim);display:flex;align-items:center;justify-content:center;gap:6px}
+#mock{display:flex;gap:6px;align-items:center;padding-left:8px;border-left:1px solid var(--bd)}
+#mock .lab{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.tb{height:22px;padding:0 10px;border-radius:4px;border:1px solid #3c3c3c;background:#2b2b2b;color:var(--fg);font-size:12px;cursor:pointer}
+.tb:hover{background:#353535}
+.tb.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.tb.pri:hover{background:#1a85db}
+.tb:disabled{opacity:.5;cursor:default}
+.winctl{display:flex;gap:14px;color:#9d9d9d;padding:0 4px 0 10px}
+#about{position:relative}
+#about summary{list-style:none;cursor:pointer;height:22px;line-height:20px;padding:0 10px;border:1px solid #3c3c3c;border-radius:4px;color:var(--link)}
+#about summary::-webkit-details-marker{display:none}
+#about[open] summary{background:#2b2b2b}
+.about-body{position:absolute;right:0;top:28px;width:440px;z-index:50;background:#252526;border:1px solid #454545;border-radius:6px;box-shadow:0 8px 24px #000a;padding:12px 16px;font-size:12.5px;line-height:1.5;color:#cfcfcf;user-select:text}
+.about-body h3{margin:0 0 6px;font-size:13px;color:#fff}
+.about-body ul{margin:4px 0 10px;padding-left:18px}
+.about-body table{border-collapse:collapse;width:100%}
+.about-body td{padding:2px 6px 2px 0;vertical-align:top}
+/* main */
+#main{display:flex;min-height:0}
+#act{width:48px;flex:none;background:var(--side);border-right:1px solid var(--bd);display:flex;flex-direction:column;align-items:center;padding-top:4px}
+#act button{width:48px;height:46px;border:0;background:none;color:#858585;cursor:pointer;position:relative;display:grid;place-items:center}
+#act button:hover,#act button.on{color:#d7d7d7}
+#act button.on::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;background:var(--acc)}
+#act svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.5}
+#exp{width:210px;flex:none;background:var(--side);border-right:1px solid var(--bd);overflow:hidden;transition:width var(--t)}
+#exp.closed{width:0;border-right-width:0}
+#exp .inner{width:210px;font-size:13px}
+.ph{height:35px;display:flex;align-items:center;padding:0 12px 0 20px;font-size:11px;letter-spacing:.04em;color:#bbb;justify-content:space-between}
+.ph button{border:0;background:none;color:#999;cursor:pointer}
+.tree div{height:22px;line-height:22px;padding-left:calc(8px + var(--d,0) * 12px);color:#ccc;display:flex;gap:6px;align-items:center;white-space:nowrap;cursor:default}
+.tree .fold{font-weight:600;font-size:11px;letter-spacing:.03em}
+.tree .on{background:#37373d}
+.tree .seen::after{content:"read";margin-left:auto;margin-right:10px;font-size:10px;color:#6f7680;font-style:italic}
+.fi{font:600 9px var(--mono);color:#519aba;width:14px;text-align:center}
+.fi.h{color:#a074c4}
+/* editor */
+#ed{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--ed);position:relative}
+#tabs{height:35px;flex:none;display:flex;background:var(--side);border-bottom:1px solid var(--bd)}
+.tab{display:flex;align-items:center;gap:6px;padding:0 10px 0 12px;color:#9d9d9d;border-right:1px solid var(--bd);font-size:13px}
+.tab.on{background:var(--ed);color:#fff;box-shadow:inset 0 1px 0 var(--acc);margin-bottom:-1px}
+.tab .x{color:#888;margin-left:6px}
+.tab .rd{width:6px;height:6px;border-radius:50%;background:var(--link);opacity:0;transition:opacity var(--t)}
+.tab.reading .rd{opacity:1}
+#crumbs{height:22px;flex:none;display:flex;align-items:center;padding:0 16px;font-size:12px;color:#a9a9a9;gap:5px}
+#crumbs .sep{color:#666}
+#rdnote{margin-left:auto;font-size:11px;color:var(--link);opacity:0;transition:opacity .2s}
+#rdnote.show{opacity:.9}
+#rvbar{display:none;flex:none;align-items:center;gap:8px;min-height:34px;padding:4px 12px 4px 16px;background:#202a33;border-bottom:1px solid #2f4252;font-size:12px}
+#rvbar.show{display:flex}
+#rvbar .grow{flex:1}
+#code{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;padding:2px 0 80px;scrollbar-color:#424242 transparent}
+/* code rows */
+.r{display:flex;height:var(--lh);font:13px/19px var(--mono);white-space:pre;color:#d4d4d4}
+.ln{width:48px;flex:none;text-align:right;color:#6e7681;padding-right:6px;user-select:none}
+.dc{width:4px;flex:none;margin-right:12px}
+.tx{flex:none}
+.k-kw{color:#569cd6}.k-ty{color:#4ec9b0}.k-fn{color:#dcdcaa}.k-st{color:#ce9178}.k-nu{color:#b5cea8}.k-cm{color:#6a9955}.k-pp{color:#c586c0}.k-mc{color:#4fc1ff}.k-va{color:#9cdcfe}
+.ann{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;padding-left:4ch;font:italic 12px/19px var(--ui);color:#7d838c;cursor:help;outline:none}
+.ann:hover,.ann:focus{color:#c3c9d1}
+.ann.edd{color:#cca70099}
+.blk{position:relative;transition:box-shadow .2s}
+.blk.flash{box-shadow:0 0 0 1px #3fb95099,0 0 18px #2ea04333}
+.g{background:rgba(35,134,54,.07)}
+.g .tx{opacity:.58}
+.g .dc{background:repeating-linear-gradient(#2ea043 0 3px,transparent 3px 6px)}
+.g .ln{color:#3fb950}
+.g.ok .tx{opacity:.92}
+.g.ok .dc{background:#2ea043}
+.g.neu{background:var(--ins)}
+.g.neu .tx{opacity:1}
+.g.neu .dc{background:#3fb950}
+.r.in{animation:rin .18s ease-out}
+.r.grow{animation:grow .2s ease-out,neu 1.6s ease-out}
+@keyframes rin{from{opacity:0;transform:translateX(-6px)}}
+@keyframes grow{from{height:0;opacity:0}}
+@keyframes neu{0%,30%{background:rgba(63,185,80,.45)}}
+/* zone widgets inside the editor */
+.z{padding:0 16px 0 64px;font:12px var(--ui);white-space:normal}
+.zbar{min-height:34px;padding-top:3px;padding-bottom:3px;display:flex;align-items:center}
+.gbar{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:28px;padding:2px 4px 2px 8px;background:#252526;border:1px solid #3c3c3c;border-radius:6px;box-shadow:0 3px 10px #0009}
+.gbar .spark{color:#4daafc;margin-right:2px}
+.gbar .ttl{color:#bbb;margin-right:6px;white-space:nowrap}
+.gbar .ttl b{color:#dcdcaa;font:12px var(--mono)}
+.gbar .chg{color:#3fb950;margin-left:4px}
+.gbar .sep{width:1px;height:16px;background:#3c3c3c;margin:0 3px}
+.okc{color:#3fb950;padding-right:6px}
+.b{height:22px;padding:0 7px;border-radius:4px;border:1px solid transparent;background:#3a3d41;color:#ddd;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.b:hover{background:#45494e}
+.b.pri{background:var(--acc);color:#fff}
+.b.pri:hover{background:#1a85db}
+.b.pri kbd{color:#e6f1fb;background:#ffffff26;border-color:#ffffff30}
+.b.rej:hover{background:#5a1d1d}
+.b.q{background:none;color:#aaa}
+.b.q:hover{background:#ffffff12;color:#ddd}
+.b.on{color:#4daafc}
+.b:disabled{opacity:.45;cursor:default;background:#3a3d41}
+.b:focus-visible,.tb:focus-visible,.lk:focus-visible{outline:1px solid var(--link);outline-offset:1px}
+.risk{margin:3px 0 6px;max-width:680px;border-left:2px solid var(--warn);background:#cca70012;color:#d9c77e;padding:4px 10px;border-radius:0 4px 4px 0;line-height:1.45}
+.risk .res{display:block;color:#3fb950}
+.znote{background:rgba(35,134,54,.07);font:italic 12px/17px var(--ui);color:#9aa3ad;padding-bottom:3px;padding-left:76px}
+.znote b{font-style:normal;color:#3fb950;font-weight:normal;margin-right:4px}
+.why{display:flex;align-items:center;gap:8px;margin:4px 0 8px;max-width:720px;padding:6px 8px;background:#252526;border:1px solid #6b2b2b;border-radius:6px;animation:rin .16s ease-out}
+.why label{color:#f48771;white-space:nowrap}
+.why input,.cm input{flex:1;min-width:0;height:24px;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:4px;color:#ddd;padding:0 8px;font:12px var(--ui);outline:none}
+.why input:focus,.cm input:focus{border-color:var(--acc)}
+.why.shake{animation:shake .25s}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.zedit{padding-left:60px;background:rgba(35,134,54,.07)}
+.zedit textarea{display:block;width:calc(100% - 8px);resize:none;background:#1a261d;border:1px solid #2ea04399;border-radius:3px;color:#d4d4d4;font:13px/19px var(--mono);padding:3px;outline:none;white-space:pre;overflow:hidden;tab-size:4}
+.zedit .eh{font:12px var(--ui);color:#3fb950;padding:3px 0 6px}
+/* chat */
+#chat{width:var(--chatw);flex:none;background:var(--side);border-left:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+#chat .ph{padding-left:16px}
+.sess{padding:0 16px 8px;font-size:12px;color:#bbb;border-bottom:1px solid var(--bd);display:flex;gap:6px;align-items:center}
+#log{flex:1;overflow-y:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:9px;scrollbar-color:#424242 transparent}
+.empty{margin:auto;text-align:center;color:var(--dim);font-size:12px;line-height:1.6}
+.msg{line-height:1.5;font-size:13px;animation:fade .18s ease-out}
+@keyframes fade{from{opacity:0;transform:translateY(3px)}}
+.user .bubble{background:#2b2d31;border:1px solid #34373c;border-radius:8px;padding:7px 10px;margin-left:24px}
+.asst{color:#d4d4d4}
+.sys{font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:baseline;animation:fade .18s ease-out}
+.sys .ok{color:#3fb950}.sys .no{color:#f48771}
+.think,.act{font-size:12px;animation:fade .18s ease-out}
+.tg{border:0;background:none;padding:2px 0;color:var(--dim);cursor:pointer;display:flex;align-items:center;gap:6px;text-align:left}
+.tg:hover{color:#ccc}
+.chev{display:inline-block;transition:transform var(--t);font-size:10px}
+.open>.tg .chev{transform:rotate(90deg)}
+.tb-body{display:none;padding:4px 0 2px 14px;margin-left:3px;border-left:1px solid #333;color:#9a9a9a;font-style:italic;line-height:1.5}
+.open>.tb-body{display:block}
+.shimmer{background:linear-gradient(90deg,#8b8b8b 30%,#e0e0e0 50%,#8b8b8b 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 1.2s linear infinite}
+@keyframes shim{to{background-position:-200% 0}}
+.act .dot{width:7px;height:7px;border-radius:50%;background:#3fb950;flex:none}
+.act.running .dot{background:var(--link);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.act .list{font-style:normal}
+.it{display:flex;gap:6px;align-items:center;padding:2px 6px;margin-left:-6px;border-radius:4px;color:#bdbdbd;cursor:pointer;white-space:nowrap;outline:none}
+.it:hover,.it:focus,.it.pin{background:#2a2d2e}
+.it .ik{font:600 9px var(--mono);color:#6f7680;width:12px}
+.it .fp{color:var(--link)}
+.it .meta{color:#6f7680;overflow:hidden;text-overflow:ellipsis}
+.prop .pj{width:100%;border:1px solid #2f3a33;background:#1d2420;border-radius:6px;padding:6px 8px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center;cursor:pointer;text-align:left;font-size:12px;animation:fade .18s ease-out}
+.prop .pj:hover{border-color:#2ea04399}
+.prop .pi{color:#4daafc}
+.prop b{font:12px var(--mono);color:#dcdcaa;font-weight:normal}
+.prop .loc{grid-column:2;color:var(--link);font-size:11px}
+.prop .st{grid-row:1/span 2;grid-column:3;font-size:11px;padding:1px 7px;border-radius:9px;background:#333;color:#bbb}
+.st-pending,.st-why,.st-edit{background:#cca70026!important;color:#e2c541!important}
+.st-ok{background:#2ea04326!important;color:#3fb950!important}
+#pill{align-self:center;margin:0 14px 8px;border:1px solid #cca70066;background:#2a2610;color:#e2c541;border-radius:14px;padding:4px 12px;font-size:12px;cursor:pointer;display:none;animation:fade .18s ease-out;max-width:calc(100% - 28px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pill.show{display:block}
+#pill:hover{background:#353010}
+#composer{padding:0 12px 10px}
+.cbox{border:1px solid #3c3c3c;border-radius:8px;background:#1f1f1f}
+.cbox:focus-within{border-color:var(--acc)}
+#prompt{display:block;width:100%;resize:none;border:0;background:none;color:#ddd;font:13px/1.45 var(--ui);padding:8px 10px 2px;outline:none}
+.crow{display:flex;align-items:center;gap:4px;padding:4px 6px 6px}
+.crow select{background:none;border:0;color:#aaa;font:11.5px var(--ui);padding:2px 2px;border-radius:4px;cursor:pointer;max-width:96px}
+.crow select:hover{background:#ffffff12;color:#ddd}
+.crow select option{background:#252526}
+.ic{width:24px;height:22px;border:0;background:none;color:#aaa;border-radius:4px;cursor:pointer;display:grid;place-items:center}
+.ic:hover{background:#ffffff12}
+.ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4}
+.crow .sp{flex:1}
+#send{height:24px;padding:0 10px;border-radius:5px;border:0;background:var(--acc);color:#fff;font-size:12px;cursor:pointer}
+#send.stop{background:#5a1d1d;color:#ffb4a8}
+.hint{font-size:11px;color:#6f7680;padding:5px 2px 0;display:flex;justify-content:space-between}
+/* popovers */
+#peek,#note{position:fixed;z-index:40;display:none;background:#252526;border:1px solid #454545;border-radius:6px;box-shadow:0 8px 24px #000b;animation:fade .14s ease-out}
+#peek{width:min(520px,44vw)}
+#peek .h{padding:6px 10px;border-bottom:1px solid #333;font-size:12px;display:flex;gap:8px;align-items:baseline}
+#peek .h b{color:var(--link);font-weight:normal;font-family:var(--mono)}
+#peek .body{padding:4px 0;max-height:300px;overflow:auto}
+#peek .r{height:18px;line-height:18px;font-size:12px}
+#peek .r .dc{margin-right:8px}
+#peek .hit{padding:3px 10px;font:12px var(--mono);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#peek .hit .w{color:var(--link)}
+#peek mark{background:#9e6a0366;color:inherit;border-radius:2px}
+#peek .f{padding:5px 10px;border-top:1px solid #333;font-size:11px;color:var(--dim)}
+#note{max-width:440px;padding:7px 10px;font-size:12.5px;line-height:1.5;color:#d6d6d6}
+#note .nh{font-size:11px;color:var(--dim);margin-bottom:3px}
+/* status bar */
+#status{display:flex;align-items:center;background:var(--side);border-top:1px solid var(--bd);font-size:12px;color:#ccc;white-space:nowrap;overflow:hidden}
+#status span{padding:0 8px;height:22px;line-height:22px}
+#status .rem{background:var(--acc);color:#fff;padding:0 10px}
+#status .sp{flex:1;padding:0}
+#st-omc{color:#fff}
+.spin{display:inline-block;width:9px;height:9px;border:1.5px solid #4daafc55;border-top-color:#4daafc;border-radius:50%;animation:rot .8s linear infinite;vertical-align:-1px}
+@keyframes rot{to{transform:rotate(360deg)}}
+#status .pair{background:var(--warn);color:#1e1e1e;font-weight:600;border-radius:3px;height:16px;line-height:16px;margin:0 4px;padding:0 6px}
+/* inline hunk review */
+.r.add{background:var(--ins)}.r.add .dc{background:#2ea043}
+.r.add.auto{background:rgba(35,134,54,.13)}
+.r.del{background:var(--del)}.r.del .dc{background:#f85149}
+.r.add.rej{background:none;opacity:.4;text-decoration:line-through}
+.r.add.rej .dc{background:repeating-linear-gradient(#f85149 0 3px,transparent 3px 6px)}
+.r.del.rej{background:none}.r.del.rej .dc{background:#6e7681}
+.r.fa .dc{background:#2ea043}
+.zlens{height:24px;display:flex;align-items:center;gap:6px;font-size:11.5px;color:#999;border-radius:3px;margin-right:16px;white-space:nowrap;transition:background var(--t)}
+.zlens.foc{background:#04395e66;box-shadow:inset 2px 0 0 var(--link)}
+.zlens .wk{color:#e2c541}
+.zlens.auto{color:#6fa977}
+.zlens b{font:11.5px var(--mono);color:#dcdcaa;font-weight:normal}
+.lk{background:none;border:0;padding:0 2px;color:#a0a0a0;cursor:pointer;font-size:11.5px;border-radius:3px}
+.lk:hover{color:var(--link);text-decoration:underline}
+.lk kbd{font-size:9px;line-height:12px;padding:0 3px;margin-left:3px}
+.sys .lk{font-size:12px;color:var(--link)}
+.chip{font-size:11px;padding:0 7px;border-radius:9px;line-height:16px}
+.chip.ok{background:#2ea04326;color:#3fb950}.chip.no{background:#f8514926;color:#f48771}
+.cm{display:flex;gap:6px;align-items:center;max-width:640px;margin:2px 0 6px}
+.cmv{color:#c8b46a;font-style:italic;padding-bottom:4px}
+#rvbar b{font:12px var(--mono);font-weight:normal;color:var(--link)}
+#rvbar .ok,.sys .ok{color:#3fb950}
+#rvbar .wn,.sys .wn{color:#e2c541}
+@media (max-width:1440px){#title .menu{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<header id="title">
+  <div class="logo"></div>
+  <div class="menu"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Run</span><span>Terminal</span><span>Help</span></div>
+  <div id="cc">&#8981; firmware</div>
+  <div id="mock">
+    <span class="lab">Mock</span>
+    <button class="tb pri" id="play">▶ Play scenario</button>
+    <button class="tb" id="reset">Reset</button>
+    <button class="tb" id="speed" title="Playback speed">1x</button>
+    <details id="about"><summary>About this variant</summary>
+      <div class="about-body">
+        <h3>1 · Inline Ghost — the code is the UI</h3>
+        <ul>
+          <li><b>Proposals live in the file.</b> High-level proposals render as translucent ghost lines inside <code>src/dma.c</code> at the insertion point, not in a sidebar card.</li>
+          <li><b>Every line explains itself.</b> The explanation is an end-of-line annotation (blame-style). Hover or focus it for the full note; <kbd>N</kbd> expands all notes under their lines.</li>
+          <li><b>Decide where you read.</b> An action bar sits above the block: Approve, Edit in place, Reject with an inline “Why?” that goes back to omc. Revisions arrive as an inline diff.</li>
+          <li><b>Writes are reviewed in the real file.</b> Hunks that match an approved proposal are auto-approved; anything else gets CodeLens Approve / Reject / Comment.</li>
+          <li><b>The agent never moves your editor.</b> Reads and greps collapse to one line in the chat (hover for a peek). The “Waiting for you” pill scrolls only when you click it.</li>
+        </ul>
+        <table>
+          <tr><td><kbd>Ctrl+Enter</kbd></td><td>Approve proposal · Approve edited · Submit review</td></tr>
+          <tr><td><kbd>E</kbd></td><td>Edit the ghost in place</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Reject (opens “Why?”) · cancel edit / input · unpin peek</td></tr>
+          <tr><td><kbd>Alt+]</kbd> <kbd>Alt+[</kbd></td><td>Next / previous pending item (scrolls — you asked)</td></tr>
+          <tr><td><kbd>A</kbd> <kbd>R</kbd> <kbd>C</kbd></td><td>Hunk review: approve / reject / comment focused hunk</td></tr>
+          <tr><td><kbd>N</kbd></td><td>Toggle expanded line notes</td></tr>
+        </table>
+      </div>
+    </details>
+  </div>
+  <div class="winctl"><span>&#8212;</span><span>&#9633;</span><span>&#10005;</span></div>
+</header>
+
+<div id="main">
+  <nav id="act">
+    <button class="on" id="btn-exp" title="Explorer (toggle)"><svg viewBox="0 0 24 24"><path d="M14 3H7a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4M4 7v13a1 1 0 0 0 1 1h9"/></svg></button>
+    <button title="Search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 20 20"/></svg></button>
+    <button title="Source Control"><svg viewBox="0 0 24 24"><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="9" r="2"/><path d="M7 7v10M17 11c0 4-10 3-10 6"/></svg></button>
+    <button title="Run and Debug"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    <button title="Extensions"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="6" height="6"/><rect x="10" y="10" width="6" height="6"/><rect x="4" y="16" width="6" height="4"/><rect x="14" y="3" width="6" height="6"/></svg></button>
+    <button title="OMCode"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg></button>
+  </nav>
+  <aside id="exp"><div class="inner">
+    <div class="ph"><span>EXPLORER</span><button id="exp-close" title="Collapse explorer">&#8249;</button></div>
+    <div class="tree">
+      <div class="fold">&#8964; FIRMWARE</div>
+      <div style="--d:1">&#8964; board</div>
+      <div style="--d:2" data-f="board/stm32h7.h"><span class="fi h">h</span>stm32h7.h</div>
+      <div style="--d:1">&#8964; include</div>
+      <div style="--d:2" data-f="include/dma.h"><span class="fi h">h</span>dma.h</div>
+      <div style="--d:1">&#8964; src</div>
+      <div style="--d:2" data-f="src/dma.c" class="on"><span class="fi">c</span>dma.c</div>
+      <div style="--d:2" data-f="src/isr.c"><span class="fi">c</span>isr.c</div>
+      <div style="--d:2"><span class="fi">c</span>main.c</div>
+      <div style="--d:1"><span class="fi" style="color:#e37933">ld</span>stm32h7.ld</div>
+      <div style="--d:1"><span class="fi" style="color:#e37933">M</span>Makefile</div>
+    </div>
+  </div></aside>
+
+  <section id="ed">
+    <div id="tabs">
+      <div class="tab on" id="tab-dma"><span class="fi">c</span>dma.c<span class="rd" title="omc read this file"></span><span class="x">&#10005;</span></div>
+      <div class="tab"><span class="fi h">h</span>dma.h<span class="x">&#10005;</span></div>
+    </div>
+    <div id="crumbs">src <span class="sep">&#8250;</span> <span class="fi">c</span> dma.c <span class="sep">&#8250;</span> <span id="crumb-sym">dma_init</span><span id="rdnote">omc read this file · your view was not moved</span></div>
+    <div id="rvbar"></div>
+    <div id="code"><div id="lines"></div></div>
+  </section>
+
+  <aside id="chat">
+    <div class="ph"><span>OMCODE: CHAT</span><span class="dim">+ &nbsp;&#9719; &nbsp;&#8943;</span></div>
+    <div class="sess"><span style="color:#4daafc">&#10022;</span> DMA descriptor allocator <span class="dim">· ~/core/firmware</span></div>
+    <div id="log"></div>
+    <button id="pill" title="Scroll the editor to the pending item (Alt+])"></button>
+    <div id="composer">
+      <div class="cbox">
+        <textarea id="prompt" rows="2" placeholder="Ask omc…  / for commands, @ to mention files"></textarea>
+        <div class="crow">
+          <button class="ic" title="Attach image"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="7" r="1.2"/><path d="M3 12l3.5-3 2.5 2 2-1.5 2.5 2"/></svg></button>
+          <select title="Model"><option>Opus 4.x</option><option>Sonnet 4.x</option></select>
+          <select title="Thinking"><option>high</option><option>medium</option><option>low</option></select>
+          <select title="Pair Programming mode"><option>Pair: High</option><option>Pair: Medium</option><option>Pair: Off</option></select>
+          <span class="sp"></span>
+          <button id="send">Send</button>
+        </div>
+      </div>
+      <div class="hint"><span><kbd>/</kbd> commands · <kbd>Alt+]</kbd> next pending</span><span>Enter to send</span></div>
+    </div>
+  </aside>
+</div>
+
+<footer id="status">
+  <span class="rem">&gt;&lt;</span><span>&#5833; main*</span><span>&#8855; 0 &#9888; 0</span>
+  <span class="sp"></span>
+  <span>Ln 9, Col 5</span><span>Spaces: 4</span><span>UTF-8</span><span>C</span>
+  <span id="st-omc">&#10022; OMCode · idle</span>
+  <span>Opus 4.x · high</span>
+  <span class="pair">Pair: High</span>
+  <span>~/core/firmware</span>
+  <span>18% (36k/200k)</span>
+  <span>$0.42</span>
+</footer>
+</div>
+
+<div id="peek"></div>
+<div id="note"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- scenario content ---------- */
+const ORIG = `#include "dma.h"
+#include "board/stm32h7.h"
+
+DMA_RING_SECTION dma_desc_t g_ring[DMA_RING_LEN];
+volatile uint32_t g_head, g_tail;
+
+void dma_init(void)
+{
+    g_head = g_tail = 0u;
+}
+
+void dma_start(const dma_desc_t *d)
+{
+    DMA1_S0->PAR  = d->src;
+    DMA1_S0->M0AR = d->dst;
+    DMA1_S0->NDTR = d->len;
+    DMA1_S0->CR  |= DMA_SxCR_EN;
+}
+
+/* ISR: DMA1 stream 0 transfer complete */
+void DMA1_S0_IRQHandler(void)
+{
+    if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)
+        dma_desc_free(&g_ring[g_tail & (DMA_RING_LEN - 1u)]);
+}`.split('\n');
+
+const USER_MSG = 'Add a descriptor allocator to the DMA ring. No heap, no locks — this runs in the ISR. Explain every line.';
+const THINK = 'The ring lives in SRAM2 and the ISR owns the tail. I need a lock-free allocator over a fixed pool; check the descriptor layout first.';
+const PLAN = "The ring is a power-of-two array with a single producer (thread) and single consumer (ISR). I'll add `dma_desc_alloc()` that claims the next free slot with a head/tail compare, no locks needed for SPSC. Proposing it first.";
+const P1 = { id: 'p1', name: 'dma_desc_alloc', lines: [
+  ['dma_desc_t *dma_desc_alloc(void)', 'Returns a pointer into the static ring; no allocation, safe in thread context.'],
+  ['{', ''],
+  ['    uint32_t head = g_head;', 'Snapshot the producer index once; only this thread writes g_head, so a plain read is enough.'],
+  ['    if (head - g_tail >= DMA_RING_LEN)', 'Unsigned subtraction stays correct across 2^32 wrap; equals the number of in-flight descriptors.'],
+  ['        return NULL;', 'Ring full: the caller must back off; we never block in this path.'],
+  ['    dma_desc_t *d = &g_ring[head & (DMA_RING_LEN - 1u)];', 'Power-of-two mask instead of modulo: one AND, no division on Cortex-M7.'],
+  ['    d->flags = DMA_F_OWNED;', 'Mark ownership before publishing so the ISR never sees a half-initialised slot.'],
+  ['    g_head = head + 1u;', 'Publish. On M7 this store is ordered after the flag store for normal memory; see note on barriers.'],
+  ['    return d;', ''],
+  ['}', '']],
+  risk: 'Assumes single producer. If two threads can call this, it needs LDREX/STREX or a critical section. Missing: a __DMB() between L7 and L8 if g_ring is in a non-cacheable/device region.' };
+const DMB = ['    __DMB();                        /* order flag store before publish */', 'Data memory barrier: the ISR on the other bus master must observe OWNED before it can observe the new head.'];
+const P1_RISK2 = 'Assumes single producer. If two threads can call this, it needs LDREX/STREX or a critical section.';
+const P2 = { id: 'p2', name: 'dma_desc_free', lines: [
+  ['void dma_desc_free(dma_desc_t *d)', 'Called from the ISR after the transfer completes.'],
+  ['{', ''],
+  ['    d->flags = 0u;', 'Clear ownership first; the slot is reusable once tail moves past it.'],
+  ['    g_tail++;', 'Only the ISR advances g_tail (single consumer), so ++ on the volatile is safe here.'],
+  ['}', '']], risk: '' };
+
+const ACT = [
+  { k: 'Read', key: 'include/dma.h', meta: 'L1–40' },
+  { k: 'Read', key: 'src/dma.c', meta: 'open in editor · view kept' },
+  { k: 'Grep', key: 'DMA_F_OWNED', meta: '3 hits' },
+  { k: 'Read', key: 'board/stm32h7.h', meta: 'L120–140' }];
+const PEEK = {
+  'include/dma.h': { sub: 'read L1–40 · excerpt', start: 2, lines: [
+    '#define DMA_RING_LEN 32u            /* power of two */',
+    'typedef struct dma_desc {',
+    '    uint32_t src, dst;',
+    '    uint16_t len;',
+    '    uint16_t flags;                 /* DMA_F_OWNED, DMA_F_EOT */',
+    '} dma_desc_t;',
+    'extern dma_desc_t g_ring[DMA_RING_LEN];',
+    'extern volatile uint32_t g_head, g_tail;'] },
+  'src/dma.c': { sub: 'read L1–25 · already open: tab and scroll untouched', start: 1, lines: ORIG.slice(0, 10) },
+  'DMA_F_OWNED': { sub: 'grep · 3 matches in 3 files', hits: [
+    ['include/dma.h', 6, '    uint16_t flags;                 /* DMA_F_OWNED, DMA_F_EOT */'],
+    ['src/dma.c', 23, '    if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)'],
+    ['src/isr.c', 44, '        if (d->flags & DMA_F_OWNED) {']] },
+  'board/stm32h7.h': { sub: 'read L120–140 · excerpt', start: 131, lines: [
+    '#define SRAM2_BASE 0x30020000u',
+    '#define DMA_RING_SECTION __attribute__((section(".sram2")))'] }
+};
+
+/* ---------- helpers ---------- */
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const md = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const KW = new Set('void return if else for while do const volatile static struct typedef extern sizeof unsigned int char break continue switch case default inline NULL __attribute__'.split(' '));
+const TY = new Set('uint32_t uint16_t uint8_t size_t dma_desc_t'.split(' '));
+function hl(s) {
+  let out = '', i = 0, pp = false, m;
+  const pm = s.match(/^\s*#\s*\w+/);
+  if (pm) { out = `<span class="k-pp">${esc(pm[0])}</span>`; i = pm[0].length; pp = true; }
+  const re = /\/\*.*?(?:\*\/|$)|\/\/.*$|"(?:[^"\\]|\\.)*"|<[\w./]+>|\b0x[0-9a-fA-F]+u?\b|\b\d+u?\b|[A-Za-z_]\w*/g;
+  re.lastIndex = i;
+  while ((m = re.exec(s))) {
+    const t = m[0];
+    out += esc(s.slice(i, m.index));
+    i = m.index + t.length;
+    let c;
+    if (t[0] === '/') c = 'cm';
+    else if (t[0] === '"') c = 'st';
+    else if (t[0] === '<') { if (!pp) { out += '&lt;'; i = m.index + 1; re.lastIndex = i; continue; } c = 'st'; }
+    else if (/^\d/.test(t)) c = 'nu';
+    else if (KW.has(t)) c = 'kw';
+    else if (TY.has(t)) c = 'ty';
+    else if (/^\s*\(/.test(s.slice(i))) c = 'fn';
+    else if (/^[A-Z][A-Z0-9_]+$/.test(t)) c = 'mc';
+    else c = 'va';
+    out += `<span class="k-${c}">${esc(t)}</span>`;
+  }
+  return out + esc(s.slice(i));
+}
+
+/* ---------- state + timeline control ---------- */
+let S, runTok = 0, speed = 1, decider = null, peekPinned = false, hideT = 0;
+function fresh() { S = { proposals: [], review: null, final: null, notes: false, focus: null, nav: -1, busy: 'idle' }; }
+const w = (tok, ms) => new Promise(r => setTimeout(() => r(tok === runTok), ms / speed));
+const waitDecision = () => new Promise(r => { decider = r; });
+function decide(d) { if (decider) { const r = decider; decider = null; r(d); } }
+const curProp = () => S.proposals.find(p => p.status === 'pending' || p.status === 'edit' || p.status === 'why');
+const propById = id => S.proposals.find(p => p.id === id);
+function loc(p) { return p.id === 'p1' ? 'src/dma.c:11' : 'src/dma.c:' + (12 + propById('p1').lines.length); }
+
+/* ---------- editor rendering ---------- */
+const codeRow = (n, t, cls = '', extra = '') =>
+  `<div class="r ${cls}"><span class="ln">${n}</span><span class="dc"></span><span class="tx">${hl(t)}</span>${extra}</div>`;
+
+function barHTML(p) {
+  const head = `<span class="spark">&#10022;</span><span class="ttl">omc proposes <b>${p.name}()</b> · add · rev ${p.rev}${p.diffNote ? `<span class="chg">${p.diffNote}</span>` : ''}</span>`;
+  const notes = `<span class="sep"></span><button class="b q${S.notes ? ' on' : ''}" data-a="notes" title="Expand every line note">Notes <kbd>N</kbd></button>`;
+  switch (p.status) {
+    case 'stream': return `<div class="gbar">${head}<span class="dim"><span class="spin"></span> writing…</span></div>`;
+    case 'pending': return `<div class="gbar">${head}
+      <button class="b pri" data-a="approve" data-p="${p.id}">Approve <kbd>Ctrl+↵</kbd></button>
+      <button class="b" data-a="edit" data-p="${p.id}">Edit <kbd>E</kbd></button>
+      <button class="b rej" data-a="reject" data-p="${p.id}">Reject <kbd>Esc</kbd></button>${notes}</div>`;
+    case 'edit': return `<div class="gbar">${head}
+      <button class="b pri" data-a="approve" data-p="${p.id}">Approve edited <kbd>Ctrl+↵</kbd></button>
+      <button class="b" data-a="cancel" data-p="${p.id}">Cancel <kbd>Esc</kbd></button></div>`;
+    case 'why': return `<div class="gbar">${head}<span class="dim" style="padding-right:6px">Rejecting — tell omc why &#8595;</span></div>`;
+    default: return `<div class="gbar">${head}<span class="okc">&#10003; Approved${p.edited ? ' (your edit)' : ''} · omc will write it</span>${notes}</div>`;
+  }
+}
+
+function propHTML(p) {
+  let h = `<div class="blk" id="blk-${p.id}" data-pend="${p.id}"><div class="z zbar">${barHTML(p)}</div>`;
+  if (p.status === 'edit') {
+    const n = p.draft.split('\n').length;
+    h += `<div class="z zedit"><textarea data-draft="${p.id}" data-af spellcheck="false" style="height:${n * 19 + 8}px">${esc(p.draft)}</textarea>
+      <div class="eh">Editing in place — your text is what gets approved. <kbd>Ctrl+Enter</kbd> approve edited · <kbd>Esc</kbd> cancel</div></div>`;
+  } else {
+    p.lines.forEach((l, i) => {
+      const cls = 'g' + (p.status === 'ok' ? ' ok' : '') + (l.neu ? ' neu' : '') + (l.fresh ? (l.neu ? ' grow' : ' in') : '');
+      const note = l.ed ? 'edited by you' : l.n;
+      const ann = note && !S.notes
+        ? `<span class="ann${l.ed ? ' edd' : ''}" tabindex="0" data-p="${p.id}" data-i="${i}">${l.neu ? 'new · ' : ''}L${i + 1} · ${esc(note)}</span>` : '';
+      h += codeRow(l.neu ? '+' : '', l.t, cls, ann);
+      if (S.notes && note) h += `<div class="z znote"><b>L${i + 1}</b>${esc(note)}</div>`;
+      l.fresh = false;
+    });
+  }
+  if (p.risk && (p.status === 'pending' || p.status === 'why'))
+    h += `<div class="z"><div class="risk">&#9888; ${md(p.risk)}${p.resolved ? `<span class="res">&#10003; ${md(p.resolved)}</span>` : ''}</div></div>`;
+  if (p.status === 'why')
+    h += `<div class="z"><div class="why" id="why-${p.id}"><label>Why?</label>
+      <input data-why="${p.id}" data-af value="${esc(p.why || '')}" placeholder="e.g. Add the barrier, the ring is in non-cacheable SRAM2">
+      <button class="b pri" data-a="send" data-p="${p.id}"${p.why ? '' : ' disabled'}>Send <kbd>↵</kbd></button>
+      <button class="b q" data-a="cancel" data-p="${p.id}">Cancel <kbd>Esc</kbd></button></div></div>`;
+  return h + '</div>';
+}
+
+function renderEditor() {
+  hideNote();
+  let h = '';
+  if (S.final) S.final.forEach((l, i) => { h += codeRow(i + 1, l.t, l.c); });
+  else if (S.review) h = reviewHTML();
+  else {
+    for (let i = 0; i < 10; i++) h += codeRow(i + 1, ORIG[i]);
+    S.proposals.forEach(p => { h += propHTML(p); });
+    for (let i = 10; i < ORIG.length; i++) h += codeRow(i + 1, ORIG[i]);
+  }
+  $('#lines').innerHTML = h;
+  const af = $('#lines [data-af]');
+  if (af) { af.focus({ preventScroll: true }); if (af.setSelectionRange) af.setSelectionRange(af.value.length, af.value.length); }
+  renderRvbar();
+  updPill();
+}
+function lensHTML(h) {
+  if (h.kind === 'auto') return `<div class="z zlens auto">&#10003; Matches approved proposal <b>${h.p.name}()</b> rev ${h.p.rev}${h.p.edited ? ' (your edit)' : ''} · auto-approved</div>`;
+  const st = h.st === 'ok' ? '<span class="chip ok">&#10003; Approved</span>' : h.st === 'no' ? '<span class="chip no">&#10005; Rejected</span>' : '';
+  const btns = h.st === 'pending'
+    ? `<button class="lk" data-a="h-ok" data-h="${h.id}">Approve<kbd>A</kbd></button>|<button class="lk" data-a="h-no" data-h="${h.id}">Reject<kbd>R</kbd></button>`
+    : `<button class="lk" data-a="h-undo" data-h="${h.id}">Undo</button>`;
+  let s = `<div class="z zlens${S.focus === h.id ? ' foc' : ''}" data-pend="${h.id}" data-hunk="${h.id}" data-live="${h.st === 'pending' ? 1 : 0}"><span class="wk">&#9679; Not in any proposal</span><span class="dim">${esc(h.title)} ·</span>${st}${btns}|<button class="lk" data-a="h-cm" data-h="${h.id}">Comment<kbd>C</kbd></button></div>`;
+  if (h.cmOpen) s += `<div class="z"><div class="cm"><input data-cmt="${h.id}" data-af value="${esc(h.comment)}" placeholder="Comment for omc on this hunk (optional)…"><button class="b" data-a="h-cmsave" data-h="${h.id}">Save <kbd>↵</kbd></button></div></div>`;
+  else if (h.comment.trim()) s += `<div class="z cmv">&#8220;${esc(h.comment)}&#8221; — your comment, sent with Submit</div>`;
+  return s;
+}
+function reviewHTML() {
+  const [h1, h2, a1, a2] = S.review.hunks;
+  const cls = (h, base) => base + (h.st === 'no' ? ' rej' : '');
+  let h = lensHTML(h1) + codeRow(1, '#include <string.h>', cls(h1, 'add')), n = 2;
+  for (let i = 0; i < 8; i++) h += codeRow(n++, ORIG[i]);
+  h += lensHTML(h2) + codeRow('', ORIG[8], cls(h2, 'del'));
+  h += codeRow(n++, '    memset(g_ring, 0, sizeof g_ring);', cls(h2, 'add')) + codeRow(n++, '    g_head = g_tail = 0u;', cls(h2, 'add'));
+  h += codeRow(n++, ORIG[9]) + codeRow(n++, ORIG[10]);
+  for (const a of [a1, a2]) {
+    h += lensHTML(a);
+    a.p.lines.forEach(l => { h += codeRow(n++, l.t, 'add auto'); });
+    h += codeRow(n++, '', 'add auto');
+  }
+  for (let i = 11; i < ORIG.length; i++) h += codeRow(n++, ORIG[i]);
+  return h;
+}
+function renderRvbar() {
+  const bar = $('#rvbar');
+  bar.classList.toggle('show', !!S.review);
+  if (!S.review) return;
+  const left = S.review.hunks.filter(h => h.kind === 'unc' && h.st === 'pending').length;
+  bar.innerHTML = `<span style="color:#4daafc">&#10022;</span><span>omc wrote <b>src/dma.c</b> · ${S.review.stat} · <span class="ok">2 auto-approved</span> (match your proposals) · <span class="wn">${left ? left + ' need you' : 'all decided'}</span></span><span class="grow"></span>
+    <button class="b" data-a="h-all-ok">Approve all</button><button class="b rej" data-a="h-all-no">Reject all</button>
+    <button class="b pri" data-a="h-submit"${left ? ' disabled title="Decide every uncovered hunk first"' : ''}>Submit <kbd>Ctrl+↵</kbd></button>`;
+}
+function finalFile() {
+  const [h1, h2, a1, a2] = S.review.hunks, out = [];
+  if (h1.st === 'ok') out.push({ t: '#include <string.h>', c: 'fa' });
+  for (let i = 0; i < 8; i++) out.push({ t: ORIG[i] });
+  if (h2.st === 'ok') out.push({ t: '    memset(g_ring, 0, sizeof g_ring);', c: 'fa' });
+  out.push({ t: ORIG[8] }, { t: ORIG[9] }, { t: ORIG[10] });
+  for (const a of [a1, a2]) { a.p.lines.forEach(l => out.push({ t: l.t, c: 'fa' })); out.push({ t: '', c: 'fa' }); }
+  for (let i = 11; i < ORIG.length; i++) out.push({ t: ORIG[i] });
+  return out;
+}
+const hunk = id => S.review && S.review.hunks.find(h => h.id === id && h.kind === 'unc');
+const closeComments = () => S.review.hunks.forEach(h => { h.cmOpen = false; });
+
+/* user-initiated scrolling only */
+function scrollEditorTo(el) {
+  const c = $('#code');
+  c.scrollTo({ top: Math.max(0, el.offsetTop - c.clientHeight / 3), behavior: reduced ? 'auto' : 'smooth' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 900);
+}
+function pendingEls() {
+  const all = [...document.querySelectorAll('#lines [data-pend]')], p = curProp();
+  const live = all.filter(el => el.dataset.live === '1' || (p && el.dataset.pend === p.id));
+  return live.length ? live : all.filter(el => el.dataset.hunk);
+}
+function nav(dir) {
+  const els = pendingEls();
+  if (!els.length) return;
+  S.nav = (S.nav + dir + els.length) % els.length;
+  const el = els[S.nav];
+  if (el.dataset.hunk) { S.focus = el.dataset.hunk; renderEditor(); scrollEditorTo(pendingEls()[S.nav]); }
+  else scrollEditorTo(el);
+}
+
+/* ---------- chat ---------- */
+function chatAdd(html, cls) {
+  const log = $('#log'), stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const em = log.querySelector('.empty'); if (em) em.remove();
+  const d = document.createElement('div');
+  d.className = cls; d.innerHTML = html; log.appendChild(d);
+  if (stick) log.scrollTop = log.scrollHeight;
+  return d;
+}
+async function stream(tok, el, text) {
+  const words = text.split(/(\s+)/);
+  let acc = '';
+  for (let i = 0; i < words.length; i += 2) {
+    acc += words[i] + (words[i + 1] || '');
+    el.innerHTML = md(acc);
+    const log = $('#log'); if (log.scrollHeight - log.scrollTop - log.clientHeight < 80) log.scrollTop = log.scrollHeight;
+    if (!await w(tok, 28)) return false;
+  }
+  return true;
+}
+const say = (tok, text) => stream(tok, chatAdd('', 'msg asst'), text);
+const sys = (html) => chatAdd(html, 'sys');
+function propEntry(p) { p.el = chatAdd('', 'prop'); updProp(p); }
+function updProp(p) {
+  if (!p.el) return;
+  const st = { stream: 'writing…', pending: 'waiting for you', edit: 'you are editing', why: 'rejecting', ok: 'approved' }[p.status];
+  p.el.innerHTML = `<button class="pj" data-a="jump" data-p="${p.id}" title="Show in editor"><span class="pi">&#10022;</span><span><b>${p.name}()</b> <span class="dim">proposal · rev ${p.rev}${p.edited ? ' · edited' : ''}</span></span><span class="loc">${loc(p)} &#8594;</span><span class="st st-${p.status}">${st}</span></button>`;
+}
+function updPill() {
+  const pill = $('#pill'), p = curProp();
+  let txt = '';
+  if (p) txt = `Waiting for you in ${loc(p)} →`;
+  else if (S.review) {
+    const pend = S.review.hunks.filter(h => h.kind === 'unc' && h.st === 'pending');
+    txt = pend.length ? `${pend.length} hunk${pend.length > 1 ? 's' : ''} waiting for you in src/dma.c:${pend[0].line} →` : 'All hunks decided · Submit (Ctrl+Enter)';
+  }
+  pill.textContent = txt;
+  pill.classList.toggle('show', !!txt);
+}
+function setBusy(state) {
+  S.busy = state;
+  const send = $('#send');
+  send.textContent = state === 'idle' ? 'Send' : 'Stop';
+  send.classList.toggle('stop', state !== 'idle');
+  $('#st-omc').innerHTML = state === 'working' ? '<span class="spin"></span> OMCode · working'
+    : state === 'waiting' ? '&#10022; OMCode · <span style="color:#e2c541">waiting for you</span>' : '&#10022; OMCode · idle';
+  $('#play').disabled = state !== 'idle';
+}
+function syncProp(p) { updProp(p); renderEditor(); setBusy(curProp() ? 'waiting' : 'working'); }
+
+/* ---------- activity / reading indicators (never move the editor) ---------- */
+function markRead(key) {
+  const f = document.querySelector(`.tree [data-f="${key}"]`);
+  if (f) f.classList.add('seen');
+  if (key === 'src/dma.c') {
+    $('#tab-dma').classList.add('reading'); $('#rdnote').classList.add('show');
+    setTimeout(() => { $('#tab-dma').classList.remove('reading'); $('#rdnote').classList.remove('show'); }, 1800 / speed + 600);
+  }
+}
+const actItem = a => `<div class="it peekable" tabindex="0" data-peek="${a.key}"><span class="ik">${a.k === 'Grep' ? '&#8981;' : 'R'}</span>${a.k} ${a.k === 'Grep' ? `<code>${a.key}</code>` : `<span class="fp">${a.key}</span>`}<span class="meta">${a.meta}</span></div>`;
+
+/* ---------- proposals ---------- */
+async function propose(tok, base) {
+  const p = { id: base.id, name: base.name, rev: 1, lines: [], risk: base.risk, status: 'stream', why: '', draft: '' };
+  S.proposals.push(p);
+  propEntry(p);
+  setBusy('working');
+  renderEditor();
+  for (const [t, n] of base.lines) {
+    p.lines.push({ t, n, fresh: true });
+    renderEditor();
+    if (!await w(tok, 90)) return null;
+  }
+  for (;;) {
+    p.status = 'pending'; syncProp(p);
+    const d = await waitDecision();
+    if (!d || tok !== runTok) return null;
+    if (d.type === 'approve') {
+      sys(`<span class="ok">&#10003;</span><span>You approved <code>${p.name}</code> rev ${p.rev}${p.edited ? ' with your edits' : ''}</span>`);
+      setBusy('working'); updPill();
+      if (p.edited && !await say(tok, "Noted — I'll write your edited version verbatim.")) return null;
+      return p;
+    }
+    /* reject → feedback goes to omc, which re-proposes */
+    chatAdd(`<div class="bubble"><span class="dim" style="font-size:11px">Rejected ${p.name} rev ${p.rev} ·</span> ${md(d.fb)}</div>`, 'msg user');
+    p.status = 'stream'; syncProp(p);
+    if (!await w(tok, 500)) return null;
+    const rev1 = p.id === 'p1' && p.rev === 1 && !p.edited;
+    if (!await say(tok, rev1 ? 'Right — SRAM2 is mapped non-cacheable here, so I\'ll add the barrier.'
+      : `Understood. I re-checked \`${p.name}\` against your note; the code stays as is, and I've recorded the constraint. Re-proposing as rev ${p.rev + 1}.`)) return null;
+    if (!await w(tok, 300)) return null;
+    p.rev++; p.why = '';
+    p.lines.forEach(l => { l.neu = false; });
+    if (rev1) {
+      p.lines.splice(7, 0, { t: DMB[0], n: DMB[1], neu: true, fresh: true });
+      p.diffNote = '+1 line vs rev 1';
+      p.risk = P1_RISK2; p.resolved = 'Rev 2: __DMB() added on L8 (non-cacheable SRAM2).';
+    } else p.diffNote = `no code change vs rev ${p.rev - 1}`;
+    updProp(p); renderEditor();
+  }
+}
+
+/* ---------- the scenario ---------- */
+async function run(tok) {
+  setBusy('working');
+  chatAdd(`<div class="bubble">${md(USER_MSG)}</div>`, 'msg user');
+  if (!await w(tok, 600)) return;
+  const th = chatAdd(`<button class="tg" data-tg><span class="chev">&#9656;</span><span class="lbl shimmer">Thinking…</span></button><div class="tb-body">${md(THINK)}</div>`, 'think');
+  if (!await w(tok, 1400)) return;
+  th.querySelector('.lbl').className = 'lbl'; th.querySelector('.lbl').textContent = 'Thought for 2s';
+
+  const act = chatAdd(`<button class="tg" data-tg><span class="dot"></span><span class="lbl"></span><span class="chev">&#9656;</span></button><div class="tb-body list"></div>`, 'act running');
+  for (const a of ACT) {
+    act.querySelector('.lbl').textContent = `${a.k === 'Grep' ? 'Searching' : 'Reading'} ${a.key}…`;
+    act.querySelector('.list').insertAdjacentHTML('beforeend', actItem(a));
+    markRead(a.key);
+    if (!await w(tok, 650)) return;
+  }
+  act.classList.remove('running');
+  act.querySelector('.lbl').textContent = 'Read 3 files · grep 1';
+
+  if (!await say(tok, PLAN)) return;
+  if (!await w(tok, 400)) return;
+  const p1 = await propose(tok, P1); if (!p1) return;
+  if (!await w(tok, 500)) return;
+  const p2 = await propose(tok, P2); if (!p2) return;
+  await writeAndReview(tok);
+}
+async function writeAndReview(tok) {
+  setBusy('working');
+  const p1 = propById('p1'), p2 = propById('p2');
+  const wr = sys('<span class="spin"></span><span>Writing <code>src/dma.c</code>…</span>');
+  if (!await w(tok, 1000)) return;
+  S.review = { stat: `+${3 + p1.lines.length + p2.lines.length + 2} −1`, hunks: [
+    { id: 'h1', kind: 'unc', title: '+1 · include', line: 1, st: 'pending', comment: '' },
+    { id: 'h2', kind: 'unc', title: 'dma_init · +2 −1', line: 10, st: 'pending', comment: '' },
+    { id: 'a1', kind: 'auto', p: p1 }, { id: 'a2', kind: 'auto', p: p2 }] };
+  S.focus = 'h1'; S.nav = -1;
+  wr.innerHTML = `<span style="color:#4daafc">&#9998;</span><span>Wrote <button class="lk" data-a="h-jump">src/dma.c</button> ${S.review.stat} · <span class="ok">2 hunks match approved proposals</span> · <span class="wn">2 need review</span></span>`;
+  renderEditor();
+  if (!await say(tok, "The write also touches two spots I never proposed: `#include <string.h>` and a `memset` in `dma_init`. They're marked in the file for your review.")) return;
+  setBusy('waiting');
+  const d = await waitDecision();
+  if (!d || tok !== runTok) return;
+
+  const [h1, h2] = S.review.hunks, cm = [h1, h2].filter(h => h.comment.trim());
+  const mark = h => h.st === 'ok' ? '<span class="ok">&#10003;</span>' : '<span class="no">&#10005;</span>';
+  sys(`<span>Review submitted:</span>${mark(h1)}<code>#include &lt;string.h&gt;</code>${mark(h2)}<code>memset</code>`);
+  if (cm.length) chatAdd(`<div class="bubble">${cm.map(h => `<span class="dim" style="font-size:11px">on ${h.id === 'h1' ? '#include' : 'dma_init'}:</span> ${md(h.comment.trim())}`).join('<br>')}</div>`, 'msg user');
+  setBusy('working');
+  S.final = finalFile(); S.review = null; renderEditor();
+  if (!await w(tok, 500)) return;
+  let msg = h2.st === 'ok'
+    ? 'Done. `dma_desc_alloc`/`dma_desc_free` are in `src/dma.c`; `dma_init` now clears the ring. Build: `make -j8` (not run — you asked me to stop before flashing).'
+    : 'Done. `dma_desc_alloc`/`dma_desc_free` are in `src/dma.c`; `dma_init` is unchanged since you rejected the `memset`. Build: `make -j8` (not run — you asked me to stop before flashing).';
+  if (h1.st !== 'ok' && h2.st === 'ok') msg += " Heads-up: you kept the `memset` but rejected `#include <string.h>`, so it's an implicit declaration — want a plain loop instead?";
+  if (h1.st === 'ok' && h2.st !== 'ok') msg += " `<string.h>` is now unused; say the word and I'll drop it.";
+  if (cm.length) msg = `Noted your comment${cm.length > 1 ? 's' : ''}. ` + msg;
+  if (!await say(tok, msg)) return;
+  setBusy('idle');
+}
+
+/* ---------- actions ---------- */
+function act(a, p, hid) {
+  switch (a) {
+    case 'approve':
+      if (!p || (p.status !== 'pending' && p.status !== 'edit')) return;
+      if (p.status === 'edit') {
+        const old = p.lines;
+        p.lines = p.draft.replace(/\s+$/, '').split('\n').map((t, i) => {
+          const o = old[i];
+          return o && o.t === t ? { t, n: o.n, neu: o.neu } : { t, n: '', ed: true };
+        });
+        p.edited = old.length !== p.lines.length || p.lines.some(l => l.ed);
+      }
+      p.status = 'ok'; updProp(p); renderEditor(); decide({ type: 'approve' }); break;
+    case 'edit':
+      if (!p || p.status !== 'pending') return;
+      p.status = 'edit'; p.draft = p.lines.map(l => l.t).join('\n'); syncProp(p); break;
+    case 'reject':
+      if (!p || p.status !== 'pending') return;
+      p.status = 'why'; syncProp(p); break;
+    case 'cancel':
+      if (!p || (p.status !== 'edit' && p.status !== 'why')) return;
+      p.status = 'pending'; syncProp(p); break;
+    case 'send': {
+      if (!p || p.status !== 'why') return;
+      const fb = (p.why || '').trim();
+      if (!fb) { const box = $('#why-' + p.id); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); return; }
+      decide({ type: 'reject', fb }); break;
+    }
+    case 'jump': { const el = p && $('#blk-' + p.id); if (el) scrollEditorTo(el); break; }
+    case 'notes': S.notes = !S.notes; renderEditor(); break;
+    case 'h-ok': case 'h-no': case 'h-undo': {
+      const h = hunk(hid); if (!h) return;
+      h.st = a === 'h-ok' ? 'ok' : a === 'h-no' ? 'no' : 'pending';
+      closeComments();
+      S.focus = h.id;
+      if (a !== 'h-undo') { const nx = S.review.hunks.find(x => x.kind === 'unc' && x.st === 'pending'); if (nx) S.focus = nx.id; }
+      renderEditor(); break;
+    }
+    case 'h-cm': { const h = hunk(hid); if (!h) return; const open = !h.cmOpen; closeComments(); h.cmOpen = open; S.focus = h.id; renderEditor(); break; }
+    case 'h-cmsave': if (S.review) { closeComments(); renderEditor(); } break;
+    case 'h-all-ok': case 'h-all-no':
+      if (!S.review) return;
+      closeComments();
+      S.review.hunks.forEach(h => { if (h.kind === 'unc') h.st = a === 'h-all-ok' ? 'ok' : 'no'; });
+      renderEditor(); break;
+    case 'h-submit': reviewSubmit(); break;
+    case 'h-jump': { const el = $('#lines [data-hunk]'); if (el) scrollEditorTo(el); break; }
+  }
+}
+
+function reset() {
+  runTok++; decide(null); fresh();
+  $('#log').innerHTML = '<div class="empty">Press <b>▶ Play scenario</b> to run the shared script.<br>Reads never move your editor; proposals appear<br>as ghost lines in <code>src/dma.c</code>.</div>';
+  document.querySelectorAll('.tree .seen').forEach(e => e.classList.remove('seen'));
+  $('#code').scrollTop = 0;
+  hidePeek(true);
+  renderEditor(); setBusy('idle');
+}
+
+/* ---------- popovers: peek (chat) + line notes (editor) ---------- */
+function peekHTML(key) {
+  const pk = PEEK[key];
+  let body = '';
+  if (pk.hits) body = pk.hits.map(([f, n, t]) => `<div class="hit"><span class="w">${f}:${n}</span>  ${esc(t.trim()).replace(key, `<mark>${key}</mark>`)}</div>`).join('');
+  else body = pk.lines.map((t, i) => codeRow(pk.start + i, t)).join('');
+  return `<div class="h"><b>${pk.hits ? 'grep ' + key : key}</b><span class="dim">${pk.sub}</span></div><div class="body">${body}</div><div class="f">Peek only — your editor stays on <code>src/dma.c</code> where you left it. Click to pin · Esc to close</div>`;
+}
+function showPeek(el) {
+  clearTimeout(hideT);
+  const pk = $('#peek');
+  if (pk.dataset.key !== el.dataset.peek || pk.style.display !== 'block') { pk.innerHTML = peekHTML(el.dataset.peek); pk.dataset.key = el.dataset.peek; }
+  pk.style.display = 'block';
+  const r = el.getBoundingClientRect(), chatL = $('#chat').getBoundingClientRect().left;
+  pk.style.left = Math.max(8, chatL - pk.offsetWidth - 8) + 'px';
+  pk.style.top = Math.max(38, Math.min(r.top - 8, innerHeight - pk.offsetHeight - 30)) + 'px';
+}
+function hidePeek(force) {
+  if (peekPinned && !force) return;
+  peekPinned = false; $('#peek').style.display = 'none';
+  document.querySelectorAll('.it.pin').forEach(e => e.classList.remove('pin'));
+}
+function showNote(el) {
+  const p = propById(el.dataset.p), i = +el.dataset.i, l = p.lines[i], nt = $('#note');
+  nt.innerHTML = `<div class="nh">${p.name}() · rev ${p.rev} · L${i + 1} &nbsp;<code>${esc(l.t.trim())}</code></div>${esc(l.ed ? 'You changed this line; omc has no note for it.' : l.n)}`;
+  nt.style.display = 'block';
+  const r = el.getBoundingClientRect();
+  nt.style.left = Math.max(8, Math.min(r.left + 20, innerWidth - nt.offsetWidth - 8)) + 'px';
+  nt.style.top = (r.bottom + nt.offsetHeight + 30 > innerHeight ? r.top - nt.offsetHeight - 4 : r.bottom + 4) + 'px';
+}
+function hideNote() { $('#note').style.display = 'none'; }
+
+/* ---------- wiring ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (b) { act(b.dataset.a, b.dataset.p ? propById(b.dataset.p) : null, b.dataset.h); return; }
+  const tg = e.target.closest('[data-tg]');
+  if (tg) { tg.parentElement.classList.toggle('open'); return; }
+  const it = e.target.closest('.peekable');
+  if (it) { showPeek(it); peekPinned = !it.classList.contains('pin'); document.querySelectorAll('.it.pin').forEach(x => x.classList.remove('pin')); if (peekPinned) it.classList.add('pin'); return; }
+  if (!e.target.closest('#peek')) hidePeek(true);
+  if (!e.target.closest('#about')) $('#about').open = false;
+});
+document.addEventListener('mouseover', e => {
+  const it = e.target.closest('.peekable');
+  if (it && !peekPinned) showPeek(it);
+  if (e.target.closest('#peek')) clearTimeout(hideT);
+  const an = e.target.closest('.ann'); if (an) showNote(an);
+});
+document.addEventListener('mouseout', e => {
+  if ((e.target.closest('.peekable') || e.target.closest('#peek')) && !peekPinned) hideT = setTimeout(() => hidePeek(), 160);
+  if (e.target.closest('.ann') && document.activeElement !== e.target.closest('.ann')) hideNote();
+});
+document.addEventListener('focusin', e => {
+  if (e.target.matches('.ann')) showNote(e.target);
+  if (e.target.matches('.peekable') && !peekPinned) showPeek(e.target);
+});
+document.addEventListener('focusout', e => { if (e.target.matches('.ann')) hideNote(); if (e.target.matches('.peekable') && !peekPinned) hidePeek(); });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.draft) { const p = propById(t.dataset.draft); p.draft = t.value; t.style.height = (t.value.split('\n').length * 19 + 8) + 'px'; }
+  if (t.dataset.why) { const p = propById(t.dataset.why); p.why = t.value; const s = t.parentElement.querySelector('[data-a="send"]'); s.disabled = !t.value.trim(); }
+  if (t.dataset.cmt) hunk(t.dataset.cmt).comment = t.value;
+});
+document.addEventListener('keydown', e => {
+  const t = e.target, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+  const ctrlEnter = (e.ctrlKey || e.metaKey) && e.key === 'Enter';
+  const p = curProp();
+  if (e.key === 'Escape' && peekPinned) { hidePeek(true); e.preventDefault(); return; }
+  if (typing) {
+    if (t.dataset.draft) {
+      if (ctrlEnter) { e.preventDefault(); act('approve', propById(t.dataset.draft)); }
+      else if (e.key === 'Escape') { e.preventDefault(); act('cancel', propById(t.dataset.draft)); }
+      else if (e.key === 'Tab') { e.preventDefault(); t.setRangeText('    ', t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); }
+    } else if (t.dataset.why) {
+      if (e.key === 'Enter') { e.preventDefault(); act('send', propById(t.dataset.why)); }
+      else if (e.key === 'Escape') { e.preventDefault(); act('cancel', propById(t.dataset.why)); }
+    } else if (t.dataset.cmt) {
+      if (ctrlEnter) { e.preventDefault(); act('h-cmsave'); reviewSubmit(); }
+      else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); act('h-cmsave'); }
+    } else if (t.id === 'prompt' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); composerSend(); }
+    else if (e.key === 'Escape') t.blur();
+    return;
+  }
+  if (e.altKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) { e.preventDefault(); nav(e.code === 'BracketRight' ? 1 : -1); return; }
+  if (ctrlEnter) { e.preventDefault(); if (p) act('approve', p); else if (S.review) reviewSubmit(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape' && p) { e.preventDefault(); act('reject', p); }
+  else if (k === 'e' && p) { e.preventDefault(); act('edit', p); }
+  else if (k === 'n') act('notes');
+  else if (S.review && 'arc'.includes(k) && k.length === 1) { e.preventDefault(); hunkKey(k); }
+});
+function hunkKey(k) {
+  const id = S.focus || (S.review.hunks.find(h => h.kind === 'unc' && h.st === 'pending') || {}).id;
+  act({ a: 'h-ok', r: 'h-no', c: 'h-cm' }[k], null, id);
+}
+function reviewSubmit() {
+  if (!S.review || S.review.hunks.some(h => h.kind === 'unc' && h.st === 'pending')) return;
+  closeComments(); decide({ type: 'submit' });
+}
+function composerSend() {
+  const ta = $('#prompt'), v = ta.value.trim();
+  if (S.busy !== 'idle') { stop(); return; }
+  if (!v) return;
+  ta.value = '';
+  chatAdd(`<div class="bubble">${md(v)}</div>`, 'msg user');
+  sys('<span>This is a static mock — press <b>▶ Play scenario</b> to see the scripted flow.</span>');
+}
+function stop() {
+  runTok++; decide(null);
+  S.proposals = S.proposals.filter(p => {
+    if (p.status === 'ok') return true;
+    if (p.el) p.el.querySelector('.st').textContent = 'withdrawn';
+    return false;
+  });
+  const hadReview = !!S.review;
+  S.review = null;
+  document.querySelectorAll('.act.running').forEach(e => e.classList.remove('running'));
+  sys(`<span class="no">&#9632;</span><span>Stopped by you.${hadReview ? ' Pending write to <code>src/dma.c</code> discarded.' : ''}</span>`);
+  setBusy('idle'); renderEditor();
+}
+$('#send').addEventListener('click', composerSend);
+$('#play').addEventListener('click', () => { if (S.busy !== 'idle') return; reset(); run(runTok); });
+$('#reset').addEventListener('click', reset);
+$('#speed').addEventListener('click', () => { speed = speed === 1 ? 3 : 1; $('#speed').textContent = speed + 'x'; });
+$('#pill').addEventListener('click', () => nav(1));
+const toggleExp = () => { $('#exp').classList.toggle('closed'); $('#btn-exp').classList.toggle('on', !$('#exp').classList.contains('closed')); };
+$('#btn-exp').addEventListener('click', toggleExp);
+$('#exp-close').addEventListener('click', toggleExp);
+if (innerWidth < 1500) toggleExp();
+reset();
+</script>
+</body>
+</html>

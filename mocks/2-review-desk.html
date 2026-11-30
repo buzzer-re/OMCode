@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OMCode mock 2 — Review Desk</title>
+<style>
+/* C must read literally: no -> or |= ligatures */
+*{font-variant-ligatures:none;font-feature-settings:\"liga\" 0,\"calt\" 0}
+:root{--ed:#1e1e1e;--side:#181818;--bd:#2b2b2b;--tx:#cccccc;--dim:#8b8b8b;--acc:#0078d4;--link:#4daafc;
+--ins:rgba(35,134,54,.25);--rem:rgba(218,54,51,.22);--warn:#cca700;--mono:Menlo,Consolas,"DejaVu Sans Mono",monospace;
+--ui:-apple-system,"Segoe UI",system-ui,Ubuntu,sans-serif;--lh:19px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ed);color:var(--tx);font:13px/1.4 var(--ui)}
+button{font:inherit;color:inherit;cursor:pointer}
+code,.mono{font-family:var(--mono);font-size:12px}
+#app{display:grid;grid-template-rows:32px 1fr 22px;height:100vh}
+/* title bar */
+#title{display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--side);border-bottom:1px solid var(--bd);font-size:12px;position:relative}
+#title .dots{display:flex;gap:6px;margin-right:6px}#title .dots i{width:11px;height:11px;border-radius:50%;background:#3a3a3a;display:block}
+#title .ttl{flex:1;text-align:center;color:var(--dim)}
+.tbtn{background:#2a2a2a;border:1px solid #3a3a3a;border-radius:4px;padding:2px 9px;font-size:12px}
+.tbtn:hover{background:#333}.tbtn.on{border-color:var(--acc);color:#fff}
+.tbtn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+#about{position:relative}#about summary{list-style:none;cursor:pointer;color:var(--link);padding:2px 6px}
+#about summary::-webkit-details-marker{display:none}
+#about .pop{position:absolute;right:0;top:24px;width:380px;z-index:50;background:#252526;border:1px solid #3a3a3a;border-radius:6px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5);line-height:1.5}
+#about .pop ul{margin:6px 0;padding-left:18px}
+/* main */
+#main{display:grid;grid-template-columns:48px 190px 1fr 380px;min-height:0}
+#main.split{grid-template-columns:48px 0 1fr 380px}#main.split #explorer{border:0}
+#act{background:var(--side);border-right:1px solid var(--bd);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:14px}
+#act i{width:22px;height:22px;border:2px solid #6b6b6b;border-radius:4px;display:block;opacity:.7}
+#act i.on{border-color:#ddd;opacity:1}
+#explorer{background:var(--side);border-right:1px solid var(--bd);font-size:12px;overflow:hidden}
+.ph{height:30px;display:flex;align-items:center;padding:0 12px;font-size:11px;letter-spacing:.06em;color:var(--dim);text-transform:uppercase}
+.tree div{padding:1px 0 1px calc(10px + var(--d,0)*12px);white-space:nowrap;color:#bbb}
+.tree div.sel{background:#37373d;color:#fff}.tree .dir{color:#ddd}
+/* editor */
+#editor{display:flex;min-width:0;min-height:0;background:var(--ed)}
+.group{display:flex;flex-direction:column;min-width:0;flex:1;transition:flex .35s ease}
+.group+.group{border-left:1px solid var(--bd)}
+#gRight{flex:0 0 0;overflow:hidden}#editor.split #gRight{flex:2}
+.tabs{height:35px;display:flex;background:var(--side);border-bottom:1px solid var(--bd);flex:none}
+.tab{display:flex;align-items:center;gap:6px;padding:0 14px;border-right:1px solid var(--bd);color:var(--dim);font-size:12px;white-space:nowrap}
+.tab.on{background:var(--ed);color:#fff;border-top:1px solid var(--acc)}
+.tab .x{opacity:.5}.tab .pin{color:var(--warn)}
+.crumbs{height:22px;flex:none;padding:0 14px;display:flex;align-items:center;font-size:12px;color:var(--dim)}
+.code{flex:1;overflow:auto;font:12px/var(--lh) var(--mono);padding-bottom:40px}
+.ln{display:flex;white-space:pre}.ln .n{width:44px;flex:none;text-align:right;padding-right:14px;color:#6e7681;user-select:none}
+.ln.cur .n{color:#ccc}.ln .t{flex:1}
+.ln.ins{background:var(--ins)}.ln.del{background:var(--rem)}
+.kw{color:#569cd6}.ty{color:#4ec9b0}.pp{color:#c586c0}.st{color:#ce9178}.nu{color:#b5cea8}.cm{color:#6a9955}.fn{color:#dcdcaa}
+/* chat */
+#chat{background:var(--side);border-left:1px solid var(--bd);display:flex;flex-direction:column;min-height:0;position:relative}
+#msgs{flex:1;overflow:auto;padding:10px 12px 16px;display:flex;flex-direction:column;gap:10px}
+#composer{flex:none;margin:8px;border:1px solid #3a3a3a;border-radius:6px;background:#202020;padding:6px 8px}
+/* status bar */
+#status{display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--acc);color:#fff;font-size:12px}
+#status .sp{flex:1}.badge{background:var(--warn);color:#1e1e1e;border-radius:3px;padding:0 6px;font-weight:600}
+/* marker in source */
+.ln.mark{position:relative}.ln.mark::after{content:attr(data-mark);position:absolute;left:44px;right:8px;bottom:-1px;border-bottom:2px dashed var(--warn);color:var(--warn);font:10px var(--ui);text-align:right;line-height:14px;pointer-events:none;animation:fade .3s ease}
+.ln.flash{animation:flash 1.6s ease}@keyframes flash{0%{background:rgba(0,120,212,.35)}100%{background:transparent}}
+/* desk */
+#desk{flex:1;display:flex;flex-direction:column;min-height:0;container-type:inline-size}
+.dhead{flex:none;padding:10px 16px 8px;border-bottom:1px solid var(--bd);background:#1b1b1b}
+.bc{font-size:13px;color:#ddd;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.bc .sep{color:var(--dim)}
+.bc .tag{font-size:11px;padding:0 6px;border-radius:3px;background:#2d2d2d;color:var(--dim)}
+.bc .tag.rev2{background:rgba(204,167,0,.18);color:var(--warn)}
+.steps{display:flex;gap:4px;margin-top:8px;align-items:center;font-size:11px}
+.step{display:flex;align-items:center;gap:5px;padding:2px 9px 2px 6px;border-radius:10px;border:1px solid #333;color:var(--dim)}
+.step i{width:8px;height:8px;border-radius:50%;background:#444;display:block}
+.step.cur{border-color:var(--acc);color:#fff}.step.cur i{background:var(--acc)}
+.step.done{color:#9bc59d}.step.done i{background:#3fb950}.step.rej i{background:#da3633}
+.steps .ln2{width:14px;height:1px;background:#3a3a3a}
+.steps .sp{flex:1}
+.tog{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11px;cursor:pointer}.tog input{margin:0;accent-color:var(--acc)}
+.dbody{flex:1;overflow:auto;padding:12px 0 24px}
+.empty{color:var(--dim);text-align:center;margin-top:80px;line-height:1.8}
+.intro{margin:0 16px 10px;color:var(--dim);font-size:12px}
+.listing{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(220px,1fr);font:12px/var(--lh) var(--mono)}
+.listing .c{display:flex;white-space:pre;border-right:1px solid var(--bd);min-width:0;overflow:hidden}
+.listing .c .n{width:46px;flex:none;text-align:right;padding-right:12px;color:#6e7681}
+.listing .c .t{flex:1;padding-right:8px}
+.listing .c.hasx .n{color:#ccc}
+.listing .c.chg{background:var(--ins);box-shadow:inset 3px 0 var(--warn)}
+.listing .c.hot,.listing .x.hot .card{background:rgba(0,120,212,.13)}
+.listing .x{padding:0 14px 0 10px;min-width:0}
+.card{font:12px/1.45 var(--ui);color:#c8c8c8;border-left:2px solid #3a3a3a;padding:1px 0 5px 9px;position:relative;transition:background .2s}
+.card::before{content:"";position:absolute;left:-13px;top:9px;width:9px;border-top:1px dotted #555}
+.card b{font:600 11px var(--mono);color:var(--link);margin-right:5px}
+.card.chg{border-left-color:var(--warn)}.card.chg b{color:var(--warn)}
+@container (max-width:700px){.listing{grid-template-columns:minmax(0,1fr)}.listing .c{border-right:0;overflow:visible}
+  .listing .x:empty{display:none}.listing .x{padding:1px 14px 6px 58px}.card::before{display:none}}
+.risk{margin:14px 16px 0;border:1px solid rgba(204,167,0,.45);background:rgba(204,167,0,.07);border-radius:5px;padding:8px 12px;font-size:12px;line-height:1.5}
+.risk h4{margin:0 0 3px;font-size:11px;letter-spacing:.05em;color:var(--warn);text-transform:uppercase}
+.edit{margin:0 16px}.edit textarea{width:100%;min-height:220px;background:#141414;color:#ddd;border:1px solid var(--acc);border-radius:4px;font:12px/var(--lh) var(--mono);padding:8px;resize:vertical;tab-size:4}
+.hint{color:var(--dim);font-size:11px;margin:4px 0}
+.dfoot{flex:none;border-top:1px solid var(--bd);background:#1b1b1b;padding:8px 16px;display:flex;flex-direction:column;gap:8px}
+.dfoot .row{display:flex;gap:8px;align-items:center}
+.dfoot .sp{flex:1}
+.btn{background:#2d2d2d;border:1px solid #3c3c3c;border-radius:4px;padding:4px 12px;font-size:12px}
+.btn:hover{background:#363636}.btn:focus-visible{outline:1px solid var(--acc);outline-offset:1px}
+.btn.ok{background:#238636;border-color:#2ea043;color:#fff}.btn.ok:hover{background:#2ea043}
+.btn.no{border-color:rgba(218,54,51,.6);color:#f0a5a3}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+kbd{font:10px var(--mono);border:1px solid #4a4a4a;border-bottom-width:2px;border-radius:3px;padding:0 4px;color:var(--dim);margin-left:4px}
+.fb textarea{width:100%;height:60px;background:#141414;color:#ddd;border:1px solid rgba(218,54,51,.6);border-radius:4px;font:12px var(--ui);padding:6px 8px;resize:none}
+.fadein{animation:fade .3s ease}@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* diff (write review) */
+.hunk{margin:0 16px 12px;border:1px solid var(--bd);border-radius:5px;overflow:hidden}
+.hh{display:flex;align-items:center;gap:8px;padding:5px 10px;background:#232323;font-size:12px}
+.hh .loc{font:11px var(--mono);color:var(--dim)}.hh .sp{flex:1}
+.chip{border:1px solid #3c3c3c;background:#262626;border-radius:10px;padding:1px 10px;font-size:11px}
+.chip.ok.on{background:#238636;border-color:#2ea043;color:#fff}.chip.no.on{background:#8e2a28;border-color:#da3633;color:#fff}
+.dl{display:flex;white-space:pre;font:12px/var(--lh) var(--mono)}
+.dl .n{width:38px;flex:none;text-align:right;padding-right:8px;color:#6e7681}.dl .s{width:16px;flex:none;color:var(--dim)}
+.dl.ins{background:var(--ins)}.dl.del{background:var(--rem)}
+.hunk .cmt{padding:6px 10px;border-top:1px solid var(--bd);background:#1b1b1b}
+.hunk .cmt input{width:100%;background:#141414;border:1px solid #333;border-radius:3px;color:#ddd;font:12px var(--ui);padding:4px 7px}
+.hunk.auto .hh{background:#1d241e;color:#9bc59d}
+.hunk.auto summary{list-style:none;cursor:pointer}.hunk.auto summary::-webkit-details-marker{display:none}
+.hunk.st-ok{border-color:rgba(46,160,67,.5)}.hunk.st-no{border-color:rgba(218,54,51,.6)}
+/* chat items */
+.bubble{align-self:flex-end;max-width:88%;background:#2b2d31;border:1px solid #34363a;border-radius:8px;padding:7px 10px}
+.asst{line-height:1.5}.asst code{background:#262626;padding:0 3px;border-radius:3px;font-size:11.5px}
+.think summary,.acts summary{cursor:pointer;color:var(--dim);font-size:12px;list-style:none}
+.think summary::-webkit-details-marker,.acts summary::-webkit-details-marker{display:none}
+.think summary::before,.acts summary::before{content:"▸ "}.think[open] summary::before,.acts[open] summary::before{content:"▾ "}
+.think p{margin:4px 0 0 12px;color:var(--dim);font-style:italic;border-left:2px solid #333;padding-left:8px}
+.acts{border:1px solid var(--bd);border-radius:6px;padding:5px 8px;background:#1c1c1c}
+.acts .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.rchip{font:11px var(--mono);background:#252526;border:1px solid #333;border-radius:4px;padding:1px 7px;color:#bbb}
+.rchip:hover{border-color:var(--link);color:#fff}.rchip.new{animation:fade .3s ease}
+.rchip em{font-style:normal;color:var(--dim)}
+.peek{position:absolute;left:12px;right:12px;z-index:30;background:#202124;border:1px solid #454545;border-radius:6px;box-shadow:0 10px 28px rgba(0,0,0,.55);overflow:hidden}
+.peek .ph2{display:flex;padding:5px 10px;font-size:11px;color:var(--dim);border-bottom:1px solid var(--bd);gap:8px}
+.peek .ph2 a{color:var(--link);cursor:pointer}.peek .ph2 .sp{flex:1}
+.peek .code{max-height:200px;padding:4px 0}
+.pentry{border:1px solid rgba(204,167,0,.45);border-radius:6px;padding:7px 10px;background:rgba(204,167,0,.06);display:flex;gap:8px;align-items:center;font-size:12px;cursor:pointer}
+.pentry:hover{background:rgba(204,167,0,.12)}.pentry .sp{flex:1}.pentry a{color:var(--link)}
+.pentry.done{border-color:var(--bd);background:transparent;color:var(--dim);cursor:default}
+.pentry .dot{width:8px;height:8px;border-radius:50%;background:var(--warn);animation:pulse 1.6s infinite}
+.pentry.done .dot{animation:none;background:#3fb950}.pentry.rej .dot{background:#da3633}
+@keyframes pulse{50%{opacity:.35}}
+.caret::after{content:"▍";color:var(--link);animation:pulse 1s infinite}
+.cmp-in{min-height:38px;color:var(--dim);font-size:12px;padding:2px 2px 6px}
+.cmp-bar{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--dim)}
+.dd{border:1px solid #333;border-radius:3px;padding:0 6px}.cmp-bar .sp{flex:1}
+.stop{background:#8e2a28;border:none;border-radius:3px;color:#fff;padding:1px 9px;font-size:11px}
+.sendb{background:var(--acc);border:none;border-radius:3px;color:#fff;padding:1px 9px;font-size:11px}
+.busy{font-size:11px;color:var(--dim);display:flex;gap:6px;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="title">
+    <span class="dots"><i></i><i></i><i></i></span>
+    <button class="tbtn primary" id="play">▶ Play scenario</button>
+    <button class="tbtn" id="reset">Reset</button>
+    <button class="tbtn on" data-speed="1">1x</button><button class="tbtn" data-speed="3">3x</button>
+    <span class="ttl">dma.c — firmware — OMCode mock 2 · Review Desk</span>
+    <details id="about"><summary>About this variant ▾</summary><div class="pop">
+      <b>Review Desk</b> — pair review gets a real editor tab.
+      <ul>
+        <li>Agent reads never move the editor: they collect as chips in the chat Activity strip; click one to peek.</li>
+        <li>A proposal opens a pinned <b>◆ Pair Review</b> tab in a split beside the untouched file, with a marker where it will land.</li>
+        <li>Annotated listing: each explanation card sits next to its line; the risk note is a callout.</li>
+        <li>Footer decisions: Approve <kbd>Ctrl+Enter</kbd>, Edit <kbd>E</kbd>, Reject <kbd>R</kbd>. Rev 2 can show changes since rev 1.</li>
+        <li>Medium (write review) reuses the desk as a diff with per-hunk chips.</li>
+      </ul></div></details>
+  </header>
+  <div id="main">
+    <nav id="act"><i class="on"></i><i></i><i></i><i></i></nav>
+    <aside id="explorer"><div class="ph">Explorer</div><div class="tree" id="tree"></div></aside>
+    <section id="editor">
+      <div class="group" id="gLeft">
+        <div class="tabs"><div class="tab on"><span>C</span>dma.c<span class="x">×</span></div></div>
+        <div class="crumbs">src › dma.c</div>
+        <div class="code" id="srcCode"></div>
+      </div>
+      <div class="group" id="gRight">
+        <div class="tabs"><div class="tab on"><span class="pin">◆</span>Pair Review<span class="x" title="pinned">⊙</span></div></div>
+        <div id="desk"></div>
+      </div>
+    </section>
+    <aside id="chat">
+      <div class="ph">OMCode <span style="flex:1"></span>⋯</div>
+      <div id="msgs"></div>
+      <div id="composer"></div>
+    </aside>
+  </div>
+  <footer id="status">
+    <span>⎇ main</span><span>Opus 4.x · high</span><span class="badge">Pair: High</span><span>~/core/firmware</span>
+    <span class="sp"></span><span>18% (36k/200k)</span><span>$0.42</span><span>C</span>
+  </footer>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function h(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+/* ---------- scenario data ---------- */
+const ORIG = ['#include "dma.h"', '#include "board/stm32h7.h"', '', 'DMA_RING_SECTION dma_desc_t g_ring[DMA_RING_LEN];',
+  'volatile uint32_t g_head, g_tail;', '', 'void dma_init(void)', '{', '    g_head = g_tail = 0u;', '}', '',
+  'void dma_start(const dma_desc_t *d)', '{', '    DMA1_S0->PAR  = d->src;', '    DMA1_S0->M0AR = d->dst;',
+  '    DMA1_S0->NDTR = d->len;', '    DMA1_S0->CR  |= DMA_SxCR_EN;', '}', '', '/* ISR: DMA1 stream 0 transfer complete */',
+  'void DMA1_S0_IRQHandler(void)', '{', '    if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)',
+  '        dma_desc_free(&g_ring[g_tail & (DMA_RING_LEN - 1u)]);', '}'];
+const INSERT_AT = 19; /* 0-based index in ORIG: new functions land before the ISR comment */
+const ALLOC1 = ['dma_desc_t *dma_desc_alloc(void)', '{', '    uint32_t head = g_head;', '    if (head - g_tail >= DMA_RING_LEN)',
+  '        return NULL;', '    dma_desc_t *d = &g_ring[head & (DMA_RING_LEN - 1u)];', '    d->flags = DMA_F_OWNED;',
+  '    g_head = head + 1u;', '    return d;', '}'];
+const DMB = '    __DMB();                        /* order flag store before publish */';
+const ALLOC1_X = { 1: "Returns a pointer into the static ring; no allocation, safe in thread context.",
+  3: "Snapshot the producer index once; only this thread writes g_head, so a plain read is enough.",
+  4: "Unsigned subtraction stays correct across 2^32 wrap; equals the number of in-flight descriptors.",
+  5: "Ring full: the caller must back off; we never block in this path.",
+  6: "Power-of-two mask instead of modulo: one AND, no division on Cortex-M7.",
+  7: "Mark ownership before publishing so the ISR never sees a half-initialised slot.",
+  8: "Publish. On M7 this store is ordered after the flag store for normal memory; see note on barriers." };
+const RISK1 = "Assumes single producer. If two threads can call this, it needs LDREX/STREX or a critical section. Missing: a <code>__DMB()</code> between L7 and L8 if <code>g_ring</code> is in a non-cacheable/device region.";
+const FREE = ['void dma_desc_free(dma_desc_t *d)', '{', '    d->flags = 0u;', '    g_tail++;', '}'];
+const FREE_X = { 1: "Called from the ISR after the transfer completes.",
+  3: "Clear ownership first; the slot is reusable once tail moves past it.",
+  4: "Only the ISR advances g_tail (single consumer), so ++ on the volatile is safe here." };
+const PEEKS = {
+  "include/dma.h": { range: "1-40", start: 4, lines: ['#define DMA_RING_LEN 32u /* power of two */', '',
+    'typedef struct dma_desc {', '    uint32_t src, dst;', '    uint16_t len;', '    uint16_t flags; /* DMA_F_OWNED, DMA_F_EOT */',
+    '} dma_desc_t;', '', 'extern dma_desc_t g_ring[DMA_RING_LEN];', 'extern volatile uint32_t g_head, g_tail;'] },
+  "src/dma.c": { range: "1-25", start: 1, lines: ORIG, note: "already open in the editor — not focused, not scrolled" },
+  "board/stm32h7.h": { range: "120-140", start: 128, lines: ['#define SRAM2_BASE 0x30020000u', '#define DMA_RING_SECTION __attribute__((section(".sram2")))'] },
+  "grep DMA_F_OWNED": { grep: [["include/dma.h", 6, '    uint16_t flags; /* DMA_F_OWNED, DMA_F_EOT */'],
+    ["src/dma.c", 23, '    if (g_ring[g_tail & (DMA_RING_LEN - 1u)].flags & DMA_F_OWNED)'],
+    ["src/isr.c", 44, '    while (g_ring[i].flags & DMA_F_OWNED) i++;']] }
+};
+
+/* ---------- C colouring ---------- */
+const KW = /^(if|else|return|while|for|do|switch|case|break|continue|sizeof|static|const|volatile|extern|typedef|struct|void|NULL)$/;
+const TY = /^(uint32_t|uint16_t|uint8_t|int|char|unsigned|dma_desc_t|size_t)$/;
+function hl(line) {
+  if (/^\s*#/.test(line)) {
+    return esc(line).replace(/^(\s*#\w+)(.*)$/, (m, a, b) => '<span class="pp">' + a + '</span>' +
+      b.replace(/(&quot;|"|&lt;)[^"&]*?("|&gt;)/g, s => '<span class="st">' + s + '</span>')
+       .replace(/(\/\*.*?\*\/)/, '<span class="cm">$1</span>').replace(/\b(0x[0-9a-fA-F]+u?|\d+u?)\b/g, '<span class="nu">$1</span>'));
+  }
+  let out = "", re = /(\/\*.*?\*\/|\/\/.*$)|("[^"]*")|(\b0x[0-9a-fA-F]+u?\b|\b\d+u?\b)|([A-Za-z_]\w*)(?=\s*\()|([A-Za-z_]\w*)|([\s\S])/g, m;
+  while ((m = re.exec(line))) {
+    if (m[1]) out += '<span class="cm">' + esc(m[1]) + '</span>';
+    else if (m[2]) out += '<span class="st">' + esc(m[2]) + '</span>';
+    else if (m[3]) out += '<span class="nu">' + m[3] + '</span>';
+    else if (m[4]) out += KW.test(m[4]) ? '<span class="kw">' + m[4] + '</span>' : '<span class="fn">' + m[4] + '</span>';
+    else if (m[5]) out += KW.test(m[5]) ? '<span class="kw">' + m[5] + '</span>' : TY.test(m[5]) ? '<span class="ty">' + m[5] + '</span>' : m[5];
+    else out += esc(m[6]);
+  }
+  return out;
+}
+function codeLines(lines, start, cls) {
+  return lines.map((l, i) => '<div class="ln ' + (cls ? cls(i) : "") + '"><span class="n">' + (start + i) + '</span><span class="t">' + (hl(l) || " ") + '</span></div>').join("");
+}
+
+/* ---------- explorer + source editor ---------- */
+$("#tree").innerHTML = [["▾ firmware", 0, "dir"], ["▸ board", 1, "dir"], ["▾ include", 1, "dir"], ["dma.h", 2], ["▾ src", 1, "dir"],
+  ["dma.c", 2, "sel"], ["isr.c", 2], ["main.c", 2], ["Makefile", 1], ["link.ld", 1]]
+  .map(([t, d, c]) => '<div style="--d:' + d + '" class="' + (c || "") + '">' + t + '</div>').join("");
+let srcLines = ORIG.slice();
+function renderSrc(opts) {
+  opts = opts || {};
+  const box = $("#srcCode");
+  box.innerHTML = codeLines(srcLines, 1, i => (i === 8 ? "cur " : "") + (opts.ins && opts.ins.has(i) ? "ins flash" : ""));
+  if (opts.mark != null) {
+    const ln = box.children[opts.mark - 1];
+    if (ln) { ln.classList.add("mark"); ln.dataset.mark = opts.markText; }
+  }
+}
+
+/* ---------- run control ---------- */
+let speed = 1, runId = 0;
+class Abort extends Error {}
+function sleep(ms) {
+  const id = runId;
+  return new Promise((res, rej) => setTimeout(() => (id === runId ? res() : rej(new Abort())), ms / speed));
+}
+function alive(id) { if (id !== runId) throw new Abort(); }
+
+/* ---------- chat ---------- */
+const msgs = $("#msgs");
+function push(el) { msgs.appendChild(el); el.classList.add("fadein"); msgs.scrollTop = msgs.scrollHeight; return el; }
+function addUser(t) { return push(h("div", "bubble", esc(t))); }
+function addThinking(t) {
+  return push(h("details", "think", '<summary>Thought for 3s</summary><p>' + esc(t) + '</p>'));
+}
+const md = t => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>");
+async function stream(t) {
+  const el = push(h("div", "asst caret")), words = t.split(/(\s+)/);
+  let acc = "";
+  for (const w of words) { acc += w; el.innerHTML = md(acc); msgs.scrollTop = msgs.scrollHeight; if (w.trim()) await sleep(28); }
+  el.classList.remove("caret");
+  return el;
+}
+let acts = null, nReads = 0, nSearch = 0;
+function addChip(key, label, sub) {
+  if (!acts) {
+    acts = push(h("details", "acts", '<summary></summary><div class="chips"></div>'));
+    acts.open = true;
+    acts.ontoggle = closePeek;
+  }
+  if (key.startsWith("grep")) nSearch++; else nReads++;
+  acts.querySelector("summary").textContent = "Activity · " + nReads + " read" + (nReads === 1 ? "" : "s") +
+    (nSearch ? ", " + nSearch + " search" : "") + " · editor untouched";
+  const c = h("button", "rchip new", esc(label) + (sub ? " <em>" + esc(sub) + "</em>" : ""));
+  c.title = "Peek (does not open or scroll the editor)";
+  c.onclick = e => { e.stopPropagation(); showPeek(key, c); };
+  acts.querySelector(".chips").appendChild(c);
+  msgs.scrollTop = msgs.scrollHeight;
+  return c;
+}
+let peekEl = null;
+function closePeek() { if (peekEl) { peekEl.remove(); peekEl = null; } }
+function showPeek(key, chip) {
+  const same = peekEl && peekEl.dataset.key === key;
+  closePeek();
+  if (same) return;
+  const p = PEEKS[key], chat = $("#chat");
+  peekEl = h("div", "peek fadein");
+  peekEl.dataset.key = key;
+  let body;
+  if (p.grep) body = p.grep.map(([f, n, l]) => '<div class="ln"><span class="n" style="width:auto;padding:0 8px 0 10px;color:var(--link)">' + f + ':' + n + '</span><span class="t">' + hl(l.trim()) + '</span></div>').join("");
+  else body = codeLines(p.lines, p.start);
+  peekEl.innerHTML = '<div class="ph2"><b style="color:#ddd">' + esc(key) + '</b><span>' + (p.grep ? p.grep.length + " matches" : "lines " + p.range) +
+    '</span><span class="sp"></span><a title="close (Esc)">×</a></div>' + (p.note ? '<div class="hint" style="padding:3px 10px 0">' + p.note + '</div>' : "") +
+    '<div class="code">' + body + '</div>';
+  peekEl.querySelector("a").onclick = closePeek;
+  peekEl.onclick = e => e.stopPropagation();
+  chat.appendChild(peekEl);
+  const cr = chat.getBoundingClientRect(), r = chip.getBoundingClientRect();
+  let top = r.bottom - cr.top + 6;
+  if (top + peekEl.offsetHeight > cr.height - 90) top = Math.max(8, r.top - cr.top - peekEl.offsetHeight - 6);
+  peekEl.style.top = top + "px";
+}
+document.addEventListener("click", closePeek);
+msgs.addEventListener("wheel", closePeek, { passive: true });
+function addPentry(title, link) {
+  const e = push(h("div", "pentry", '<span class="dot"></span><span>' + title + '</span><span class="sp"></span><a>' + (link || "Proposal waiting in Pair Review ↗") + '</a>'));
+  e.onclick = () => { if (!e.classList.contains("done")) focusDesk(); };
+  return e;
+}
+function settlePentry(e, text, rej) {
+  e.classList.add("done"); if (rej) e.classList.add("rej");
+  e.querySelector("a").textContent = text;
+}
+
+/* ---------- composer ---------- */
+function renderComposer(busy) {
+  $("#composer").innerHTML = '<div class="cmp-in">' + (busy ? '<span class="busy">● ' + busy + '</span>' : 'Ask OMCode… <span style="opacity:.7">(type / for commands)</span>') + '</div>' +
+    '<div class="cmp-bar"><span title="Attach">＋</span><span class="dd">Opus 4.x ▾</span><span class="dd">thinking: high ▾</span><span class="dd">Pair: High ▾</span>' +
+    '<span class="sp"></span>' + (busy ? '<button class="stop" id="stopBtn">■ Stop</button>' : '<button class="sendb" disabled title="Send message">↵</button>') + '</div>';
+  const s = $("#stopBtn"); if (s) s.onclick = () => resetAll();
+}
+
+/* ---------- Review Desk ---------- */
+const deskEl = $("#desk");
+let D = null; /* { mode, prop, steps, resolve, rejectOpen, showChanges, review } */
+const STEP_NAMES = ["Proposal 1 · alloc", "Proposal 2 · free", "Write review"];
+function openDesk() { $("#editor").classList.add("split"); $("#main").classList.add("split"); }
+function focusDesk() { openDesk(); const b = deskEl.querySelector(".dfoot .btn"); if (b) b.focus({ preventScroll: true }); }
+function renderEmpty(t) {
+  deskEl.innerHTML = '<div class="dbody"><div class="empty">' + t + '</div></div>';
+}
+function stepsHtml() {
+  return '<div class="steps">' + D.steps.map((s, i) => (i ? '<span class="ln2"></span>' : "") +
+    '<span class="step ' + s + '"><i></i>' + STEP_NAMES[i] + '</span>').join("") + '<span class="sp"></span>' +
+    (D.prop && D.prop.rev > 1 && D.mode === "proposal" ? '<label class="tog"><input type="checkbox" id="togChg"' + (D.showChanges ? " checked" : "") + '> Show changes since rev ' + (D.prop.rev - 1) + '</label>' : "") + '</div>';
+}
+function headHtml() {
+  if (D.mode === "review") return '<div class="dhead"><div class="bc"><span>src/dma.c</span><span class="sep">›</span><b>write review</b><span class="sep">·</span><span class="tag">4 hunks · 2 need you</span><span class="tag">Pair: Medium rules for uncovered hunks</span></div>' + stepsHtml() + '</div>';
+  const p = D.prop;
+  return '<div class="dhead"><div class="bc"><span>src/dma.c</span><span class="sep">›</span><b>' + p.fn + '</b><span style="color:#9bc59d">(add)</span><span class="sep">·</span><span>Proposal ' + p.idx + ' of 2</span><span class="sep">·</span><span class="tag' + (p.rev > 1 ? " rev2" : "") + '">rev ' + p.rev + '</span></div>' + stepsHtml() + '</div>';
+}
+function listingHtml(p) {
+  let rows = "";
+  p.lines.forEach((l, i) => {
+    const n = i + 1, x = p.x[n], chg = D.showChanges && p.chg.has(n) ? " chg" : "";
+    rows += '<div class="c' + (x ? " hasx" : "") + chg + '" data-l="' + n + '"><span class="n">' + (p.start + i) + '</span><span class="t">' + (hl(l) || " ") + '</span></div>' +
+      '<div class="x" data-l="' + n + '">' + (x ? '<div class="card' + chg + '"><b>L' + n + '</b>' + md(x) + '</div>' : "") + '</div>';
+  });
+  return '<div class="listing">' + rows + '</div>';
+}
+function renderDesk() {
+  if (!D) return;
+  const p = D.prop;
+  let body = "", foot = "";
+  if (D.mode === "proposal") {
+    body = '<div class="intro">Inserts at line ' + p.start + ' of <code>src/dma.c</code>, after <code>' + p.after + '</code> — the file on the left is untouched until you approve and the write lands.</div>' +
+      listingHtml(p) + (p.risk ? '<div class="risk"><h4>⚠ Risk / missing</h4>' + p.risk + '</div>' : "");
+    foot = (D.rejectOpen ? '<div class="fb fadein"><textarea id="fbText" placeholder="What should change? The agent re-proposes with your feedback…"></textarea><div class="row" style="margin-top:6px"><span class="hint">Feedback goes back to the agent; it will send rev ' + (p.rev + 1) + '.</span><span class="sp"></span><button class="btn" id="fbCancel">Cancel<kbd>Esc</kbd></button><button class="btn pri" id="fbSend">Send<kbd>Ctrl+Enter</kbd></button></div></div>' : "") +
+      '<div class="row"><button class="btn ok" id="bApprove">Approve<kbd>Ctrl+Enter</kbd></button><button class="btn" id="bEdit">Edit<kbd>E</kbd></button><button class="btn no" id="bReject">Reject<kbd>R</kbd></button><span class="sp"></span><span class="hint">' + p.lines.length + ' lines · ' + Object.keys(p.x).length + ' explained</span></div>';
+  } else if (D.mode === "edit") {
+    body = '<div class="edit"><div class="hint" style="margin-bottom:6px">Editing proposal ' + p.idx + ' · rev ' + p.rev + ' — your version is used as-is and the agent is told what you changed.</div><textarea id="edText" spellcheck="false">' + esc(p.lines.join("\n")) + '</textarea></div>';
+    foot = '<div class="row"><button class="btn ok" id="bEdOk">Approve edited<kbd>Ctrl+Enter</kbd></button><button class="btn" id="bEdCancel">Cancel<kbd>Esc</kbd></button></div>';
+  } else if (D.mode === "review") { body = reviewBodyHtml(); foot = reviewFootHtml(); }
+  deskEl.innerHTML = headHtml() + '<div class="dbody">' + body + '</div><div class="dfoot">' + foot + '</div>';
+  wireDesk();
+}
+function wireDesk() {
+  const on = (id, f) => { const e = document.getElementById(id); if (e) e.onclick = f; };
+  on("bApprove", approve); on("bEdit", startEdit); on("bReject", openReject);
+  on("fbCancel", () => { D.rejectOpen = false; renderDesk(); });
+  on("fbSend", sendReject);
+  on("bEdOk", approveEdited);
+  on("bEdCancel", () => { D.mode = "proposal"; renderDesk(); });
+  const t = $("#togChg"); if (t) t.onchange = () => { D.showChanges = t.checked; renderDesk(); };
+  const fb = $("#fbText"); if (fb) fb.focus();
+  const ed = $("#edText"); if (ed) { ed.focus(); ed.style.height = Math.max(220, ed.scrollHeight + 4) + "px"; }
+  const lst = deskEl.querySelector(".listing");
+  if (lst) {
+    lst.onmouseover = e => {
+      const c = e.target.closest("[data-l]"); lst.querySelectorAll(".hot").forEach(x => x.classList.remove("hot"));
+      if (c && D.prop.x[c.dataset.l]) lst.querySelectorAll('[data-l="' + c.dataset.l + '"]').forEach(x => x.classList.add("hot"));
+    };
+    lst.onmouseleave = () => lst.querySelectorAll(".hot").forEach(x => x.classList.remove("hot"));
+  }
+  if (D.mode === "review") wireReview();
+}
+function decide(r) { const f = D.resolve; D.resolve = null; D.rejectOpen = false; if (f) f(r); }
+function approve() { if (D && D.mode === "proposal" && D.resolve) decide({ type: "approve", lines: D.prop.lines }); }
+function startEdit() { if (D && D.mode === "proposal" && D.resolve) { D.mode = "edit"; D.rejectOpen = false; renderDesk(); } }
+function openReject() { if (D && D.mode === "proposal" && D.resolve) { D.rejectOpen = true; renderDesk(); } }
+function sendReject() {
+  const t = $("#fbText"), v = t.value.trim();
+  if (!v) { t.placeholder = "Feedback is required for a reject — tell the agent what to change."; t.focus(); return; }
+  decide({ type: "reject", feedback: v });
+}
+function approveEdited() {
+  const lines = $("#edText").value.replace(/\s+$/, "").split("\n");
+  D.mode = "proposal"; decide({ type: "edited", lines });
+}
+/* show a proposal in the desk and wait for the user's decision */
+function propose(p) {
+  D.mode = "proposal"; D.prop = p; D.rejectOpen = false; D.showChanges = p.rev > 1;
+  D.steps[p.idx - 1] = "cur";
+  openDesk(); renderDesk();
+  deskEl.querySelector(".dbody").scrollTop = 0;
+  return new Promise(res => { D.resolve = res; });
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    closePeek();
+    if (D && D.rejectOpen) { D.rejectOpen = false; renderDesk(); }
+    else if (D && D.mode === "edit") { D.mode = "proposal"; renderDesk(); }
+    return;
+  }
+  if (!D || !D.resolve) return;
+  const typing = /TEXTAREA|INPUT/.test(document.activeElement.tagName);
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    if (D.mode === "edit") approveEdited(); else if (D.rejectOpen) sendReject(); else if (D.mode === "proposal") approve();
+    else if (D.mode === "review") submitReview();
+    return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || D.mode !== "proposal") return;
+  if (e.key === "e" || e.key === "E") { e.preventDefault(); startEdit(); }
+  if (e.key === "r" || e.key === "R") { e.preventDefault(); openReject(); }
+});
+
+/* ---------- write review (Medium rules, same desk in diff layout) ---------- */
+function buildHunks(alloc, free) {
+  const ins = (lines, n0) => lines.map((t, i) => ["+", "", n0 + i, t]);
+  const a0 = INSERT_AT + 3, f0 = a0 + alloc.length + 1;
+  return [
+    { id: "inc", title: "new include", loc: "@@ -1 +1,2 @@", lines: [["+", "", 1, "#include <string.h>"], [" ", 1, 2, '#include "dma.h"']] },
+    { id: "init", title: "dma_init()", loc: "@@ -7,4 +8,5 @@", lines: [[" ", 7, 8, "void dma_init(void)"], [" ", 8, 9, "{"],
+      ["-", 9, "", "    g_head = g_tail = 0u;"], ["+", "", 10, "    memset(g_ring, 0, sizeof g_ring);"], ["+", "", 11, "    g_head = g_tail = 0u;"], [" ", 10, 12, "}"]] },
+    { id: "alloc", auto: true, title: "dma_desc_alloc()", loc: "@@ +" + a0 + "," + alloc.length + " @@", lines: ins(alloc, a0), state: "ok" },
+    { id: "free", auto: true, title: "dma_desc_free()", loc: "@@ +" + f0 + "," + free.length + " @@", lines: ins(free, f0), state: "ok" }
+  ];
+}
+function diffLines(lines) {
+  return lines.map(([s, o, n, t]) => '<div class="dl ' + (s === "+" ? "ins" : s === "-" ? "del" : "") + '"><span class="n">' + o + '</span><span class="n">' + n +
+    '</span><span class="s">' + (s === " " ? "" : s) + '</span><span class="t">' + (hl(t) || " ") + '</span></div>').join("");
+}
+function reviewBodyHtml() {
+  const H = D.review.hunks, need = H.filter(x => !x.auto);
+  let html = '<div class="intro">The agent wrote <code>src/dma.c</code>. Hunks identical to what you approved are collapsed; ' + need.length + ' hunks were never proposed and need a decision.</div>';
+  need.forEach(x => {
+    html += '<div class="hunk ' + (x.state ? "st-" + x.state : "") + '" data-h="' + x.id + '"><div class="hh"><b>' + x.title + '</b><span class="loc">' + x.loc + '</span><span class="sp"></span>' +
+      '<button class="chip ok' + (x.state === "ok" ? " on" : "") + '" data-act="ok">Approve</button><button class="chip no' + (x.state === "no" ? " on" : "") + '" data-act="no">Reject</button></div>' +
+      diffLines(x.lines) + '<div class="cmt"><input placeholder="Comment for the agent (optional; recommended on reject)" value="' + esc(x.comment || "").replace(/"/g, "&quot;") + '"></div></div>';
+  });
+  H.filter(x => x.auto).forEach(x => {
+    html += '<details class="hunk auto st-ok"><summary class="hh"><span>▸</span><b>' + x.title + '</b><span class="loc">' + x.loc + '</span><span class="sp"></span>✓ auto-approved · matches approved proposal</summary>' + diffLines(x.lines) + '</details>';
+  });
+  return html;
+}
+function reviewFootHtml() {
+  const need = D.review.hunks.filter(x => !x.auto), done = need.filter(x => x.state).length;
+  return '<div class="row"><button class="btn" id="rAll">Approve all</button><button class="btn no" id="rNone">Reject all</button><span class="sp"></span><span class="hint">' +
+    done + ' of ' + need.length + ' decided</span><button class="btn pri" id="rSubmit"' + (done < need.length ? " disabled" : "") + '>Submit<kbd>Ctrl+Enter</kbd></button></div>';
+}
+function wireReview() {
+  const H = D.review.hunks, keepScroll = f => { const b = deskEl.querySelector(".dbody"), s = b.scrollTop; f(); deskEl.querySelector(".dbody").scrollTop = s; };
+  deskEl.querySelectorAll(".hunk[data-h]").forEach(el => {
+    const x = H.find(k => k.id === el.dataset.h);
+    el.querySelectorAll(".chip").forEach(c => c.onclick = () => keepScroll(() => { x.state = x.state === c.dataset.act ? null : c.dataset.act; renderDesk(); }));
+    el.querySelector("input").oninput = e => { x.comment = e.target.value; };
+  });
+  deskEl.querySelectorAll("details.hunk").forEach(d => d.ontoggle = () => { d.querySelector("summary span").textContent = d.open ? "▾" : "▸"; });
+  const all = st => keepScroll(() => { H.forEach(x => { if (!x.auto) x.state = st; }); renderDesk(); });
+  $("#rAll").onclick = () => all("ok"); $("#rNone").onclick = () => all("no");
+  $("#rSubmit").onclick = submitReview;
+}
+function submitReview() {
+  if (!D || D.mode !== "review" || !D.resolve) return;
+  if (D.review.hunks.some(x => !x.auto && !x.state)) return;
+  D.resolve(D.review.hunks); D.resolve = null;
+}
+function review(alloc, free) {
+  D.mode = "review"; D.prop = null; D.review = { hunks: buildHunks(alloc, free) }; D.steps[2] = "cur";
+  openDesk(); renderDesk();
+  return new Promise(res => { D.resolve = res; });
+}
+/* assemble the final file from approved pieces */
+function finalFile(alloc, free, hunks) {
+  const ok = id => hunks.find(x => x.id === id).state === "ok";
+  const f = ORIG.slice();
+  f.splice(INSERT_AT, 0, ...alloc, "", ...free, "");
+  if (ok("init")) f.splice(8, 1, "    memset(g_ring, 0, sizeof g_ring);", "    g_head = g_tail = 0u;");
+  if (ok("inc")) f.unshift("#include <string.h>");
+  return f;
+}
+
+/* ---------- scenario ---------- */
+function deskWait(t) {
+  D.mode = "wait";
+  deskEl.innerHTML = headHtml() + '<div class="dbody"><div class="empty"><span class="busy" style="justify-content:center">● ' + t + '</span></div></div>';
+}
+function revise(p, r) {
+  if (p.fn === "dma_desc_alloc" && p.rev === 1) {
+    const lines = p.lines.slice(); lines.splice(7, 0, DMB);
+    const x = {}; Object.keys(p.x).forEach(k => { x[k > 7 ? +k + 1 : k] = p.x[k]; });
+    x[8] = "Data memory barrier: the ISR on the other bus master must observe OWNED before it can observe the new head.";
+    return { say: "Right — SRAM2 is mapped non-cacheable here, so I'll add the barrier.",
+      p: Object.assign({}, p, { rev: 2, lines, x, chg: new Set([8]), risk: "Still assumes a single producer (thread). If two threads can call this, it needs LDREX/STREX or a critical section." }) };
+  }
+  return { say: "Noted: “" + r.feedback + "”. Re-proposing with that in mind.", p: Object.assign({}, p, { rev: p.rev + 1, chg: new Set() }) };
+}
+async function decideLoop(id, p) {
+  for (;;) {
+    const pe = addPentry("<b>Proposal " + p.idx + "</b> · <code>" + p.fn + "</code> · rev " + p.rev);
+    renderComposer("Waiting for your decision in Pair Review");
+    const r = await propose(p); alive(id);
+    if (r.type !== "reject") {
+      const edited = r.type === "edited" && r.lines.join("\n") !== p.lines.join("\n");
+      settlePentry(pe, edited ? "✓ Approved with your edits" : "✓ Approved rev " + p.rev);
+      D.steps[p.idx - 1] = "done";
+      if (edited) { renderComposer("Working"); await stream("Using your edited version as-is."); }
+      return r.lines;
+    }
+    settlePentry(pe, "✗ Rejected rev " + p.rev + " · feedback sent", true);
+    addUser("↩ " + r.feedback);
+    renderComposer("Revising proposal " + p.idx);
+    deskWait("Agent is revising proposal " + p.idx + " with your feedback…");
+    await sleep(900);
+    const nx = revise(p, r);
+    await stream(nx.say);
+    p = nx.p;
+  }
+}
+async function run() {
+  resetAll();
+  const id = runId;
+  $("#play").disabled = true;
+  try {
+    msgs.innerHTML = "";
+    addUser("Add a descriptor allocator to the DMA ring. No heap, no locks — this runs in the ISR. Explain every line.");
+    renderComposer("Thinking"); await sleep(700);
+    addThinking("The ring lives in SRAM2 and the ISR owns the tail. I need a lock-free allocator over a fixed pool; check the descriptor layout first.");
+    await sleep(800);
+    renderComposer("Reading include/dma.h"); addChip("include/dma.h", "include/dma.h", "1-40"); await sleep(600);
+    renderComposer("Reading src/dma.c"); addChip("src/dma.c", "src/dma.c", "open · not focused"); await sleep(500);
+    renderComposer("Searching"); addChip("grep DMA_F_OWNED", "grep DMA_F_OWNED", "3 hits"); await sleep(500);
+    renderComposer("Reading board/stm32h7.h"); addChip("board/stm32h7.h", "board/stm32h7.h", "120-140"); await sleep(700);
+    renderComposer("Writing");
+    await stream("The ring is a power-of-two array with a single producer (thread) and single consumer (ISR). I'll add `dma_desc_alloc()` that claims the next free slot with a head/tail compare, no locks needed for SPSC. Proposing it first.");
+    D = { mode: "wait", prop: null, steps: ["", "", ""], resolve: null };
+    renderSrc({ mark: INSERT_AT, markText: "▾ dma_desc_alloc() lands here · Proposal 1" });
+    const alloc = await decideLoop(id, { idx: 1, fn: "dma_desc_alloc", after: "dma_start()", start: INSERT_AT + 1, rev: 1, lines: ALLOC1, x: ALLOC1_X, chg: new Set(), risk: RISK1 });
+    deskWait("Agent is preparing proposal 2…");
+    renderComposer("Working");
+    await stream("Approved. Now the ISR side: `dma_desc_free()`.");
+    renderSrc({ mark: INSERT_AT, markText: "▾ dma_desc_free() lands here, after dma_desc_alloc() · Proposal 2" });
+    const free = await decideLoop(id, { idx: 2, fn: "dma_desc_free", after: "dma_desc_alloc()", start: INSERT_AT + alloc.length + 2, rev: 1, lines: FREE, x: FREE_X, chg: new Set(), risk: "" });
+    deskWait("Agent is writing src/dma.c…");
+    renderComposer("Writing src/dma.c"); await sleep(900);
+    const pe = addPentry("<b>Write</b> · <code>src/dma.c</code> · 2 of 4 hunks need you", "Review waiting in Pair Review ↗");
+    renderComposer("Waiting for your review in Pair Review");
+    const hunks = await review(alloc, free); alive(id);
+    const rej = hunks.filter(x => x.state === "no");
+    settlePentry(pe, rej.length ? "✓ Submitted · " + rej.length + " hunk(s) rejected" : "✓ All hunks approved", rej.length > 0);
+    D.steps[2] = "done";
+    srcLines = finalFile(alloc, free, hunks);
+    const inc = hunks[0].state === "ok", ini = hunks[1].state === "ok", off = (inc ? 1 : 0) + (ini ? 1 : 0), ins = new Set();
+    if (inc) ins.add(0);
+    if (ini) ins.add(8 + (inc ? 1 : 0));
+    for (let i = 0; i < alloc.length + 1 + free.length; i++) ins.add(INSERT_AT + off + i);
+    deskEl.innerHTML = headHtml().replace("write review", "complete") + '<div class="dbody"><div class="empty">All steps done — the Pair Review tab closes.<br>Changes are highlighted in <code>src/dma.c</code>.</div></div>';
+    renderSrc({ ins });
+    await sleep(1100);
+    $("#editor").classList.remove("split"); $("#main").classList.remove("split");
+    if (rej.length) {
+      renderComposer("Working");
+      await stream("Left out what you rejected: " + rej.map(x => "`" + x.title + "`" + (x.comment ? " (“" + x.comment + "”)" : "")).join(", ") + ".");
+    }
+    renderComposer("Working");
+    await stream(ini ? "Done. `dma_desc_alloc`/`dma_desc_free` are in `src/dma.c`; `dma_init` now clears the ring. Build: `make -j8` (not run — you asked me to stop before flashing)."
+      : "Done. `dma_desc_alloc`/`dma_desc_free` are in `src/dma.c`; `dma_init` is unchanged. Build: `make -j8` (not run — you asked me to stop before flashing).");
+    renderComposer(null);
+  } catch (e) {
+    if (!(e instanceof Abort)) throw e;
+  } finally {
+    if (id === runId) $("#play").disabled = false;
+  }
+}
+function resetAll() {
+  runId++;
+  if (D && D.resolve) D.resolve = null;
+  D = null; acts = null; nReads = 0; nSearch = 0;
+  closePeek();
+  msgs.innerHTML = '<div class="hint" style="text-align:center;margin-top:40px">Pair: High · press <b>▶ Play scenario</b> to start.<br>Agent reads appear as chips here — the editor never moves.</div>';
+  $("#editor").classList.remove("split"); $("#main").classList.remove("split");
+  srcLines = ORIG.slice(); renderSrc();
+  renderEmpty("No proposal yet.");
+  renderComposer(null);
+  $("#play").disabled = false;
+}
+$("#play").onclick = run;
+$("#reset").onclick = resetAll;
+document.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => {
+  speed = +b.dataset.speed;
+  document.querySelectorAll("[data-speed]").forEach(x => x.classList.toggle("on", x === b));
+});
+resetAll();
+</script>
+</body>
+</html>

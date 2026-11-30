@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMCode redesign — mocks</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #181818; color: #cccccc; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; color: #e7e7e7; }
+  .lead { color: #8b8b8b; margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: #1f1f1f; border: 1px solid #2b2b2b; border-radius: 8px; padding: 16px 18px; transition: border-color .15s, transform .15s; }
+  a.card:hover, a.card:focus-visible { border-color: #0078d4; transform: translateY(-1px); outline: none; }
+  .n { font: 600 12px ui-monospace, Menlo, Consolas, monospace; color: #4daafc; }
+  .t { font-size: 16px; font-weight: 600; color: #e7e7e7; margin: 2px 0 6px; }
+  .d { color: #9d9d9d; font-size: 13px; }
+  .tags { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tags span { font-size: 11px; border: 1px solid #3a3a3a; border-radius: 10px; padding: 1px 8px; color: #8b8b8b; }
+  .note { margin-top: 32px; padding: 14px 16px; border-left: 3px solid #cca700; background: #1f1f1f; color: #b0b0b0; font-size: 13px; }
+  code { font: 12px ui-monospace, Menlo, Consolas, monospace; color: #ce9178; }
+  @media (prefers-reduced-motion: reduce) { a.card { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>OMCode redesign — six directions</h1>
+  <p class="lead">Same scenario in every mock: omc adds a lock-free DMA descriptor allocator to <code>src/dma.c</code> at Pair Programming <b>High</b>. Press <b>▶ Play scenario</b> in each one, try approving, editing and rejecting (rejecting proposal 1 makes omc come back with a revision). Reads never move the editor in any of them.</p>
+  <div class="grid">
+    <a class="card" href="1-inline-ghost.html"><div class="n">01</div><div class="t">Inline Ghost</div><div class="d">The code is the UI: proposals appear as ghost lines at the insertion point with per-line explanations as end-of-line annotations; accept/edit/reject right in the editor.</div><div class="tags"><span>in-editor</span><span>Copilot-like</span><span>minimal chat</span></div></a>
+    <a class="card" href="2-review-desk.html"><div class="n">02</div><div class="t">Review Desk</div><div class="d">A pinned "Pair Review" editor tab: annotated listing with explanation cards aligned to each line, a queue stepper and a calm decision bar.</div><div class="tags"><span>split editor</span><span>annotated listing</span><span>focused</span></div></a>
+    <a class="card" href="3-storyboard.html"><div class="n">03</div><div class="t">Storyboard</div><div class="d">The turn as a timeline you steer: tiny peekable nodes for reads, a stack of big decision cards in a wide side bar, keyboard-driven.</div><div class="tags"><span>timeline</span><span>card stack</span><span>tactile</span></div></a>
+    <a class="card" href="4-live-theater.html"><div class="n">04</div><div class="t">Live Coding Theater</div><div class="d">Watch omc type the function line by line with subtitles; object to any line as it appears, rewind, approve the function.</div><div class="tags"><span>typewriter</span><span>line-by-line</span><span>live coding</span></div></a>
+    <a class="card" href="5-pr-thread.html"><div class="n">05</div><div class="t">Review Thread</div><div class="d">Each function is a micro pull request: explanations as line comments, reply or suggest changes per line, verdict Approve / Request changes / Ask.</div><div class="tags"><span>PR review</span><span>threads</span><span>suggestions</span></div></a>
+    <a class="card" href="6-tui-native.html"><div class="n">06</div><div class="t">TUI-native</div><div class="d">The omc terminal UI reborn as a side bar: box-drawing cards, Read (N) trees, a full-height proposal overlay with the TUI choice list.</div><div class="tags"><span>monospace</span><span>keyboard-first</span><span>omc look</span></div></a>
+  </div>
+  <p class="note">Static mocks only: nothing here talks to omc. Open each file in your browser; they need no server and load nothing from the network. Mix and match is fine (e.g. 02's desk with 06's look).</p>
+</main>
+</body>
+</html>
