@@ -689,8 +689,37 @@ select:focus-visible,
   color: var(--omc-fail);
 }
 
+/* Braille spinner like the omc TUI (80 ms per frame). Driven by a CSS animation rather than a JS timer: webview
+ * timers get throttled, the animation timeline does not stutter the same way. */
 .spin {
   color: var(--vscode-textLink-foreground);
+  display: inline-block;
+  width: 1ch;
+  text-align: center;
+}
+
+.spin::before {
+  content: "⠋";
+  animation: omc-spin 0.8s steps(1, end) infinite;
+}
+
+@keyframes omc-spin {
+  0% { content: "⠋"; }
+  10% { content: "⠙"; }
+  20% { content: "⠹"; }
+  30% { content: "⠸"; }
+  40% { content: "⠼"; }
+  50% { content: "⠴"; }
+  60% { content: "⠦"; }
+  70% { content: "⠧"; }
+  80% { content: "⠇"; }
+  90% { content: "⠏"; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin::before {
+    animation-duration: 1.6s;
+  }
 }
 
 .tool-name {

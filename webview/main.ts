@@ -7,7 +7,7 @@ import { Composer } from "./composer.js";
 import { btn, clickable, h } from "./dom.js";
 import { getBool, loadUi, pruneUi, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
-import { type Ctx, SPINNER, spinner } from "./widgets.js";
+import { type Ctx, spinner } from "./widgets.js";
 
 loadUi();
 
@@ -325,20 +325,6 @@ window.addEventListener("message", (e: MessageEvent<unknown>) => {
   renderActivity();
   followBottom();
 });
-
-// ------------------------------------------------------------------ spinner
-
-const spins = document.getElementsByClassName("spin");
-let frame = 0;
-window.setInterval(() => {
-  if (spins.length === 0) return;
-  frame = (frame + 1) % SPINNER.length;
-  const ch = SPINNER[frame];
-  for (let i = 0; i < spins.length; i++) {
-    const s = spins[i];
-    if (s.textContent !== ch) s.textContent = ch;
-  }
-}, 80);
 
 window.addEventListener("error", (e) => post({ type: "error", message: `${e.message} (${e.filename}:${e.lineno})` }));
 

@@ -20,7 +20,7 @@ import { ChangeTracker } from "../bridge/changeTracker";
 import { Follow } from "../bridge/follow";
 import { SnapshotStore } from "../bridge/snapshots";
 import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
-import { omcEnv, omcVersion, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
+import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
 import { PairMcpServer } from "../pair/mcpServer";
 import { ProposalManager } from "../pair/proposalManager";
@@ -212,7 +212,15 @@ export class Controller implements vscode.Disposable {
     const v = await omcVersion(omcPath);
     if (v) {
       this.model.setMeta({ omcVersion: v });
-      if (versionLess(v, MIN_OMC_VERSION)) void vscode.window.showWarningMessage(`OMCode needs omc ${MIN_OMC_VERSION} or newer (found ${v}).`);
+      if (versionLess(v, MIN_OMC_VERSION)) {
+        const where = resolveOnPath(omcPath) ?? omcPath;
+        void vscode.window
+          .showWarningMessage(
+            `${where} is omc ${v}; OMCode needs ${MIN_OMC_VERSION} or newer. Update it (omc update, or make install in your omc checkout) or point omcode.omcPath at a newer build.`,
+            "Open Settings",
+          )
+          .then((b) => b && vscode.commands.executeCommand("workbench.action.openSettings", "omcode.omcPath"));
+      }
     }
   }
 

@@ -12,10 +12,9 @@ export interface Ctx {
   rel(path: string): string;
 }
 
-export const SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
-
+/** Animated by `.spin::before` in chat.css. */
 export function spinner(): HTMLElement {
-  return h("span", "spin", SPINNER[0]);
+  return h("span", "spin");
 }
 
 export function statusGlyph(status: "pending" | "in_progress" | "completed" | "failed"): HTMLElement {

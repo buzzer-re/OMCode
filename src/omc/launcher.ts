@@ -1,4 +1,6 @@
 // Spawning omc in ACP mode.
+import fs from "node:fs";
+import path from "node:path";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 
 export interface SpawnOptions {
@@ -51,3 +53,19 @@ export function versionLess(a: string, b: string): boolean {
 }
 
 export const MIN_OMC_VERSION = "19.2.1";
+
+/** Absolute path of a command as the spawn would find it (PATH lookup for bare names). */
+export function resolveOnPath(cmd: string): string | undefined {
+  if (path.isAbsolute(cmd) || cmd.includes(path.sep)) return path.resolve(cmd);
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    const p = path.join(dir, cmd);
+    try {
+      fs.accessSync(p, fs.constants.X_OK);
+      return p;
+    } catch {
+      // not here
+    }
+  }
+  return undefined;
+}
