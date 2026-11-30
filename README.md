@@ -85,6 +85,10 @@ are denied.
 | `omcode.autoContinue` | `true` | open the folder's newest session on start |
 | `omcode.followAgent` | `true` | open files omc writes and highlight the written lines (reads never move the editor) |
 | `omcode.editorContext` | `true` | attach the date/time and the file open in the editor (path, language, cursor line, selection, unsaved) to every message; sent as a `<system-reminder>` block, hidden in the chat |
+| `omcode.autocomplete.enabled` | `true` | ghost-text suggestions from a hidden fork of the chat after a typing pause |
+| `omcode.autocomplete.delay` | `1500` | typing pause (ms) before asking |
+| `omcode.autocomplete.model` | `""` | `provider/id` for suggestions (empty: the chat's model) |
+| `omcode.autocomplete.thinking` | `off` | thinking level for suggestions (empty: the chat's) |
 | `omcode.confirmShellCommands` | `false` | ask before shell commands when Pair Programming is off |
 | `omcode.pairProgramming.level` | `off` | `off`, `simple`, `medium`, `high` |
 | `omcode.pairProgramming.typingSpeed` | `4` | lines per second for live typing; `0` shows everything at once |
