@@ -33,8 +33,16 @@ export class StatusBar implements vscode.Disposable {
     const model = m.configOptions.find((o) => o.id === "model");
     const thinking = m.configOptions.find((o) => o.id === "thinking");
     const modelName = model?.options.find((o) => o.value === model.currentValue)?.name ?? model?.currentValue ?? "no model";
-    this.model.text = `$(hubot) ${modelName.replace(/^Claude /, "")}${thinking ? ` · ${thinking.currentValue}` : ""}${m.mode === "plan" ? " · Plan" : ""}`;
-    this.model.tooltip = "omc model (click to change)";
+    if (ready) {
+      this.model.text = `$(hubot) ${modelName.replace(/^Claude /, "")}${thinking ? ` · ${thinking.currentValue}` : ""}${m.mode === "plan" ? " · Plan" : ""}`;
+      this.model.tooltip = "omc model (click to change)";
+      this.model.command = "omcode.selectModel";
+    } else {
+      // always reachable, also before a folder is open or while omc starts
+      this.model.text = "$(hubot) OMCode";
+      this.model.tooltip = "Open the OMCode chat";
+      this.model.command = "omcode.focusChat";
+    }
     this.pair.text = `$(person) Pair: ${LEVEL[m.pairLevel]}`;
     this.pair.tooltip = "OMCode Pair Programming level";
     this.pair.backgroundColor = m.pairLevel !== "off" ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
@@ -44,15 +52,10 @@ export class StatusBar implements vscode.Disposable {
       this.usage.tooltip = `${formatTokens(m.usage.used)}/${formatTokens(m.usage.size)} tokens${m.usage.costUSD !== undefined ? ` · $${m.usage.costUSD.toFixed(2)}` : ""}`;
       if (ready) this.usage.show();
     } else this.usage.hide();
-    if (ready) {
-      this.model.show();
-      this.pair.show();
-    } else {
-      this.model.hide();
-      this.usage.hide();
-      if (m.pairLevel !== "off") this.pair.show();
-      else this.pair.hide();
-    }
+    this.model.show();
+    if (ready || m.pairLevel !== "off") this.pair.show();
+    else this.pair.hide();
+    if (!ready) this.usage.hide();
   }
 
   dispose(): void {

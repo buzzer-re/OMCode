@@ -42,6 +42,11 @@ export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
   const status = new StatusBar();
   c.onStateChange(() => status.update(c.model.meta));
   status.update(c.model.meta);
+  // The chat lives in the secondary side bar, which is closed by default: open it once after install.
+  if (!ctx.globalState.get<boolean>("omcode.revealedOnce")) {
+    void ctx.globalState.update("omcode.revealedOnce", true);
+    void vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`);
+  }
 
   const cmd = (id: string, f: (...args: never[]) => unknown) =>
     vscode.commands.registerCommand(id, async (...args: never[]) => {

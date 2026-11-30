@@ -62,7 +62,7 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
     <Description xml:space="preserve">${esc(pkg.description)}</Description>
     <Tags></Tags>
     <Categories>${esc(pkg.categories.join(","))}</Categories>
-    <GalleryFlags>Public</GalleryFlags>
+    <GalleryFlags>Public</GalleryFlags>${pkg.icon ? `\n    <Icon>extension/${esc(pkg.icon)}</Icon>` : ""}
     <Properties>
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${esc(pkg.engines.vscode)}"/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value=""/>
@@ -77,7 +77,7 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
   <Dependencies/>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
-    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>${pkg.icon ? `\n    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${esc(pkg.icon)}" Addressable="true"/>` : ""}
   </Assets>
 </PackageManifest>
 `;
