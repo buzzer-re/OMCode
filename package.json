@@ -88,6 +88,11 @@
           "default": true,
           "description": "Open the files omc writes and highlight the written lines. Reads and searches never move the editor."
         },
+        "omcode.editorContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "Attach the current date and time and the file open in the editor (path, language, cursor line, selection) to every message sent to omc. Not shown in the chat."
+        },
         "omcode.confirmShellCommands": {
           "type": "boolean",
           "default": false,
@@ -133,8 +138,12 @@
     "commands": [
       {
         "command": "omcode.focusChat",
-        "title": "Focus Chat",
-        "category": "OMCode"
+        "title": "Open Chat",
+        "category": "OMCode",
+        "icon": {
+          "light": "media/omcode-color.svg",
+          "dark": "media/omcode-color.svg"
+        }
       },
       {
         "command": "omcode.newSession",
@@ -338,6 +347,10 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "omcode.focusChat",
+          "group": "navigation@100"
+        },
         {
           "command": "omcode.pair.approveAll",
           "when": "omcode.reviewActive",

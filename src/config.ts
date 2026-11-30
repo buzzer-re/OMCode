@@ -16,6 +16,7 @@ export function settings(folder?: string) {
     agentDir: c.get<string>("agentDir", "") || undefined,
     autoContinue: c.get<boolean>("autoContinue", true),
     followAgent: c.get<boolean>("followAgent", true),
+    editorContext: c.get<boolean>("editorContext", true),
     confirmShellCommands: c.get<boolean>("confirmShellCommands", false),
     pairLevel: (["off", "simple", "medium", "high"].includes(level) ? level : "off") as PairLevel,
     trace: c.get<boolean>("trace", false),

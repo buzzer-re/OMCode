@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { formatEditorContext } from "../../src/session/editorContext";
 import { ChatModel } from "../../src/session/model";
 
 test("chunks with one messageId build one assistant item; text and thinking separate", () => {
@@ -17,6 +18,24 @@ test("chunks with one messageId build one assistant item; text and thinking sepa
   );
   const p = m.take();
   assert.ok(p && !p.reset && p.upserts.length === 2);
+});
+
+test("replayed user messages hide the attached editor context, whether omc keeps it separate or merged", () => {
+  const ctx = formatEditorContext(new Date(2026, 10, 30, 9, 5, 7), "UTC", { path: "src/a.c", line: 3, lines: 10, dirty: false, language: "c" });
+  assert.match(ctx, /^<system-reminder>\n/);
+  assert.match(ctx, /2026-11-30 09:05:07 /);
+  assert.match(ctx, /File open in the user's editor: src\/a\.c \(c, cursor on line 3 of 10\)/);
+  assert.match(formatEditorContext(new Date(), "", undefined), /File open in the user's editor: none/);
+  const m = new ChatModel();
+  m.apply({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "fix it" }, messageId: "u1" });
+  m.apply({ sessionUpdate: "user_message_chunk", content: { type: "text", text: ctx }, messageId: "u1" });
+  m.apply({ sessionUpdate: "user_message_chunk", content: { type: "text", text: `seq:[1]\n\n${ctx}` }, messageId: "u2" });
+  // another tool's reminder is not ours and stays
+  m.apply({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "<system-reminder>\nother\n</system-reminder>" }, messageId: "u3" });
+  assert.deepEqual(
+    m.items.map((i) => i.kind === "user" && i.text),
+    ["fix it", "seq:[1]", "<system-reminder>\nother\n</system-reminder>"],
+  );
 });
 
 test("tool_call then updates merge into one card; content replaced only when present", () => {

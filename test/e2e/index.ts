@@ -313,6 +313,21 @@ export async function run(): Promise<void> {
       assert.match(reqs[reqs.length - 1], /"image_url".*data:image\/\w+;base64,/); // omc re-encodes (webp)
     });
 
+    await step("k. every message carries the date and the open file; the transcript does not show them", async () => {
+      await vscode.workspace.getConfiguration("omcode").update("editorContext", true, vscode.ConfigurationTarget.Workspace);
+      const doc = await vscode.workspace.openTextDocument(path.join(work, "hello.txt"));
+      await vscode.window.showTextDocument(doc);
+      await withTimeout("send", c.send("say:ok"));
+      await idle("context");
+      const reqs = fs.readFileSync(process.env.OMCODE_E2E_REQLOG!, "utf8").trim().split("\n");
+      const last = reqs[reqs.length - 1];
+      assert.match(last, /Current date and time: \w+day, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d\d:\d\d/);
+      assert.match(last, /File open in the user's editor: hello\.txt \(plaintext, cursor on line 1 of 1/);
+      const user = [...c.model.items].reverse().find((i) => i.kind === "user");
+      assert.equal(user?.kind === "user" && user.text, "say:ok");
+      await vscode.workspace.getConfiguration("omcode").update("editorContext", false, vscode.ConfigurationTarget.Workspace);
+    });
+
     await step("j. TUI hand-off and back", async () => {
       const id = c.client.sessionId;
       await c.openInTui();

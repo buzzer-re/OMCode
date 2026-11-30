@@ -2,6 +2,7 @@
 // Tracks which items changed so the view receives small patches.
 import type { ConfigOption, SessionUpdate, ToolCallContent, ToolCallUpdateFields } from "../acp/types";
 import type { ChatItem, ImageView, Meta, ToolContentView } from "../shared/protocol";
+import { EDITOR_CONTEXT_RE } from "./editorContext";
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
@@ -190,7 +191,11 @@ export class ChatModel {
         if (!this.get(key)) this.upsert({ kind: "user", key, text: "", images: [] });
         this.replayingUserKey = key;
         this.update(key, "user", (m: UserItem) => {
-          if (u.content.type === "text") m.text = m.text ? `${m.text}\n\n${u.content.text}` : u.content.text;
+          if (u.content.type === "text") {
+            // the date/open-file context OMCode attaches to every message is for the model, not the transcript
+            const text = u.content.text.replace(EDITOR_CONTEXT_RE, "\n\n").trim();
+            if (text) m.text = m.text ? `${m.text}\n\n${text}` : text;
+          }
           else if (u.content.type === "image") m.images.push({ data: u.content.data, mimeType: u.content.mimeType });
         });
         return;

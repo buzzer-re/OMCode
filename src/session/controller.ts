@@ -23,6 +23,7 @@ import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
 import { pickImages } from "../imagePicker";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
+import { describeEditor, formatEditorContext } from "./editorContext";
 import { PairMcpServer } from "../pair/mcpServer";
 import { LineComments } from "../pair/comments";
 import { ProposalManager } from "../pair/proposalManager";
@@ -89,6 +90,8 @@ export class Controller implements vscode.Disposable {
   private tuiTerminal?: vscode.Terminal;
   private readonly subs: vscode.Disposable[] = [];
   private stateListeners: (() => void)[] = [];
+  /** last text editor the user had in front (the chat webview takes focus when they send) */
+  private lastEditor = vscode.window.activeTextEditor;
   folder?: string;
 
   constructor(private readonly ctx: vscode.ExtensionContext) {
@@ -158,6 +161,9 @@ export class Controller implements vscode.Disposable {
         onDidChangeCodeLenses: this.proposals.onDidChangeLenses,
       }),
       vscode.workspace.onDidChangeConfiguration((e) => this.onConfigChange(e)),
+      vscode.window.onDidChangeActiveTextEditor((ed) => {
+        if (ed && ed.document.uri.scheme !== "output") this.lastEditor = ed;
+      }),
       vscode.window.onDidCloseTerminal((t) => {
         if (t === this.tuiTerminal) void this.reopenFromTui();
       }),
@@ -555,6 +561,14 @@ export class Controller implements vscode.Disposable {
 
   // ───────────────────────── prompting ─────────────────────────
 
+  /** Date/time and the open file, attached to every message (prompt and steering). */
+  private editorContext(): string {
+    const active = vscode.window.activeTextEditor;
+    const ed = active && active.document.uri.scheme !== "output" ? active : this.lastEditor;
+    const open = ed && !ed.document.isClosed ? ed : undefined;
+    return formatEditorContext(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone, describeEditor(open, this.folder));
+  }
+
   private blocks(q: QueuedSend): { blocks: ContentBlock[]; images: ImageView[] } {
     const blocks: ContentBlock[] = [];
     const images: ImageView[] = [];
@@ -565,6 +579,7 @@ export class Controller implements vscode.Disposable {
         images.push({ data: a.data, mimeType: a.mimeType, name: a.name });
       } else blocks.push({ type: "resource", resource: { uri: a.uri, text: a.text, mimeType: "text/plain" } });
     }
+    if (settings(this.folder).editorContext) blocks.push({ type: "text", text: this.editorContext() });
     return { blocks, images };
   }
 
@@ -598,8 +613,7 @@ export class Controller implements vscode.Disposable {
     }
     try {
       const { blocks, images } = this.blocks(q);
-      const prompt = q.attachments.length ? blocks : q.text;
-      const r = await this.client.steer(prompt);
+      const r = await this.client.steer(blocks);
       if (r.outcome === "injected") {
         this.model.addUser(this.displayText(q), images);
         this.flush();
