@@ -146,6 +146,7 @@ end.writeUInt16LE(entries.length, 10);
 end.writeUInt32LE(central.length, 12);
 end.writeUInt32LE(offset, 16);
 
-const out = path.join(root, `${pkg.name}-${pkg.version}.vsix`);
+const out = path.join(root, "dist", `${pkg.name}-${pkg.version}.vsix`);
+fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, Buffer.concat([...locals, central, end]));
-console.log(`${path.basename(out)}: ${entries.length} entries`);
+console.log(`dist/${path.basename(out)}: ${entries.length} entries`);

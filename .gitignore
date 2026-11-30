@@ -2,4 +2,5 @@ node_modules/
 out/
 media/out/
 *.vsix
+dist/
 .vscode-test/

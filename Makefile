@@ -3,7 +3,7 @@
 NODE ?= node
 TSC   = $(NODE) node_modules/typescript/bin/tsc
 VERSION = $(shell $(NODE) -p "require('./package.json').version")
-VSIX  = omcode-$(VERSION).vsix
+VSIX  = dist/omcode-$(VERSION).vsix
 
 .PHONY: all deps verify-deps compile test e2e vsix install clean
 
@@ -29,13 +29,9 @@ e2e: compile
 vsix: compile
 	$(NODE) scripts/package-vsix.mjs
 
-# Desktop VS Code, plus the VS Code server in ~/.vscode-server (code-server, Remote, tunnels) when it exists:
-# its extensions directory is shared by every server version, so one install is enough.
+# Desktop VS Code, the VS Code server in ~/.vscode-server and code-server, whichever exist (see install.sh).
 install: vsix
-	code --install-extension $(VSIX) --force
-	@for s in $$HOME/.vscode-server/cli/servers/Stable-*/server/bin/code-server; do \
-	  [ -x "$$s" ] || continue; echo "$$s"; "$$s" --install-extension $(VSIX) --force && break; \
-	done
+	./install.sh --from $(VSIX)
 
 clean:
-	rm -rf out media/out *.vsix
+	rm -rf out media/out dist

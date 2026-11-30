@@ -74,9 +74,18 @@ make deps       # fetch the pinned tarballs from registry.npmjs.org, check integ
 make            # verify-deps + tsc (extension and webview)
 make test       # unit tests (node --test)
 make e2e        # real omc + ohmyc's mock model in a headless VS Code under Xvfb (OHMYC_DIR, OMC_BIN, VSCODE_BIN)
-make vsix       # omcode-<version>.vsix, packaged from an allowlist without vsce
-make install    # code --install-extension omcode-<version>.vsix, and into ~/.vscode-server (code-server) when present
+make vsix       # dist/omcode-<version>.vsix, packaged from an allowlist without vsce
+make install    # make vsix, then ./install.sh --from dist/omcode-<version>.vsix
 ```
+
+`./install.sh` installs into every target present on the machine: desktop VS Code (`code`), the VS Code server in
+`~/.vscode-server` (Remote-SSH, tunnels, `code serve-web`; `$VSCODE_AGENT_FOLDER` overrides) and coder's
+`code-server`. Without arguments it builds from source first; `--from dist` installs the newest
+`dist/omcode-*.vsix` as is (no node needed); `--from FILE.vsix` installs that file.
+
+```sh
+./install.sh               # build, then install everywhere
+./install.sh --from dist   # install the already built VSIX
 
 `OMCODE_E2E_VISUAL=1 OMCODE_E2E_KEEP=1 make e2e` instead walks the chat through its main states and saves screenshots
 in the kept temp dir (`shots/`). `npm ci --ignore-scripts` also works where npm exists (the lockfile matches the pins).
