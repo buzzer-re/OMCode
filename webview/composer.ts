@@ -315,7 +315,6 @@ export class Composer {
         label: `/${c.name}`,
         hint: c.hint,
         desc: c.description,
-        tag: c.source === "tui" ? "TUI" : undefined,
         insert: `/${c.name} `,
       }));
       if (entries.length === 0) return this.closeCompletion();

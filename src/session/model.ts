@@ -3,6 +3,7 @@
 import type { ConfigOption, SessionUpdate, ToolCallContent, ToolCallUpdateFields } from "../acp/types";
 import type { ChatItem, ImageView, Meta, ToolContentView } from "../shared/protocol";
 import { EDITOR_CONTEXT_RE } from "./editorContext";
+import { GOAL_CONTEXT_RE, HIDDEN_PROMPT_RE } from "../goal";
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
@@ -49,6 +50,8 @@ export class ChatModel {
   private replayingUserKey?: string;
   /** assistant key → when its current thinking span started; settles into `thinkingMs` when the answer (or the turn) begins */
   private readonly thinkStart = new Map<string, number>();
+  /** replayed user messages that were OMCode's own hidden prompts */
+  private readonly hiddenUser = new Set<string>();
   /** toolCallId → card key; providers may reuse call ids across turns, so a finished card is never reused */
   private readonly toolKeys = new Map<string, string>();
 
@@ -103,6 +106,7 @@ export class ChatModel {
     this.replayingUserKey = undefined;
     this.toolKeys.clear();
     this.thinkStart.clear();
+    this.hiddenUser.clear();
     this.resetPending = true;
   }
 
@@ -188,12 +192,18 @@ export class ChatModel {
       case "user_message_chunk": {
         this.closeAssistant();
         const key = u.messageId ? `r:${u.messageId}` : (this.replayingUserKey ?? this.nextKey("r"));
+        // prompts OMCode sent on its own (goal continuations, the guided-goal interview) stay out of the transcript
+        if (this.hiddenUser.has(key) || (u.content.type === "text" && HIDDEN_PROMPT_RE.test(u.content.text))) {
+          this.hiddenUser.add(key);
+          this.replayingUserKey = key;
+          return;
+        }
         if (!this.get(key)) this.upsert({ kind: "user", key, text: "", images: [] });
         this.replayingUserKey = key;
         this.update(key, "user", (m: UserItem) => {
           if (u.content.type === "text") {
-            // the date/open-file context OMCode attaches to every message is for the model, not the transcript
-            const text = u.content.text.replace(EDITOR_CONTEXT_RE, "\n\n").trim();
+            // the date/open-file and goal context OMCode attaches to messages are for the model, not the transcript
+            const text = u.content.text.replace(EDITOR_CONTEXT_RE, "\n\n").replace(GOAL_CONTEXT_RE, "\n\n").trim();
             if (text) m.text = m.text ? `${m.text}\n\n${text}` : text;
           }
           else if (u.content.type === "image") m.images.push({ data: u.content.data, mimeType: u.content.mimeType });

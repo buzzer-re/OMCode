@@ -13,6 +13,7 @@ import type {
   FsWriteRequest,
   JsonSchemaProperty,
   PermissionRequest,
+  PromptResult,
   PermissionResponse,
   SessionUpdate,
 } from "../acp/types";
@@ -25,10 +26,11 @@ import { pickImages } from "../imagePicker";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { agentDir, localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
 import { describeEditor, formatEditorContext, wrapAttachment } from "./editorContext";
-import { PairMcpServer } from "../pair/mcpServer";
+import { account, GOAL_TOOL, type Goal, goalContext, goalContinuation, goalTool, guidedGoalInterview, newGoal, restoredGoal, shouldContinue } from "../goal";
+import { OmcodeMcpServer, type ToolResult } from "../pair/mcpServer";
 import { LineComments } from "../pair/comments";
 import { ProposalManager } from "../pair/proposalManager";
-import { ProposalStore } from "../pair/proposals";
+import { HIGH_INSTRUCTIONS, PROPOSE_TOOL, ProposalStore } from "../pair/proposals";
 import { PairGate } from "../pair/review";
 import { AutosaveGuard } from "../pair/stage";
 import type { Attachment, ChatItem, CommandView, FormField, HubRequest, HubTab, ImageView, WebviewMessage } from "../shared/protocol";
@@ -39,7 +41,7 @@ import { OmcClient, type StartMode } from "./omcClient";
 /** omc builtins that only exist in the TUI (no text-mode handler over ACP). */
 export const TUI_ONLY = [
   "settings", "setup", "tree", "branch", "rewind", "subagents", "agents", "context", "jobs",
-  "goal", "guided-goal", "loop", "btw", "session", "tools", "hotkeys", "debug", "record", "pause", "skills", "restart", "clear",
+  "loop", "btw", "session", "tools", "hotkeys", "debug", "record", "pause", "skills", "restart", "clear",
   "delete", "queue", "quiet", "migrate", "open", "todo", "exit", "quit",
 ];
 
@@ -60,6 +62,8 @@ const LOCAL_COMMANDS: CommandView[] = [
   { name: "providers", description: "Signed-in accounts; log in or out", source: "local" },
   { name: "login", description: "Log in to a provider", hint: "[provider]", source: "local" },
   { name: "logout", description: "Log out of a provider", source: "local" },
+  { name: "goal", description: "Work toward an objective autonomously until it is verifiably done", hint: "<objective> | show | pause | resume | drop | budget <N|off> | set <objective>", source: "local" },
+  { name: "guided-goal", description: "Shape a goal with the agent first (success criteria, verification, limits)", hint: "[rough idea]", source: "local" },
 ];
 
 interface Interaction {
@@ -68,7 +72,9 @@ interface Interaction {
   resolve: (v: PermissionResponse | ElicitationResponse) => void;
 }
 
-type QueuedSend = { text: string; attachments: Attachment[] };
+/** `hidden`: a prompt OMCode sends on its own (goal continuation, guided-goal interview); no user bubble. */
+type QueuedSend = { text: string; attachments: Attachment[]; hidden?: "goal-continuation" | "guided-goal" };
+const GOALS_KEY = "omcode.goals";
 
 const PAIR_LABEL = { off: "Off", simple: "Simple", medium: "Medium", high: "High" } as const;
 
@@ -90,7 +96,13 @@ export class Controller implements vscode.Disposable {
   private flushTimer?: NodeJS.Timeout;
   private sending = 0;
   private idleWaiters: (() => void)[] = [];
-  private pairServer?: PairMcpServer;
+  private mcpServer?: OmcodeMcpServer;
+  private goal?: Goal;
+  private goalSession?: string;
+  private goalPrevActivity?: string;
+  private goalTimer?: NodeJS.Timeout;
+  /** the model completed the goal during the current run */
+  private goalCompleted = false;
   private spawnShape = "off";
   private writeChain: Promise<unknown> = Promise.resolve();
   private versionChecked = false;
@@ -125,7 +137,7 @@ export class Controller implements vscode.Disposable {
     this.proposals = new ProposalManager(host, this.store, this.guard, stageOptions, () => this.comments);
     this.model.setMeta({ pairLevel: settings().pairLevel, connection: "nofolder" });
     this.client = new OmcClient({
-      spawnConfig: () => buildSpawnConfig(this.ctx, this.folder!, () => this.ensurePairServer()),
+      spawnConfig: () => buildSpawnConfig(this.ctx, this.folder!, () => this.ensureMcpServer()),
       onUpdate: (u) => this.onUpdate(u),
       onCompaction: (phase, n) => {
         this.model.setMeta({ compacting: phase === "start" ? (n.reason ?? "compacting") : undefined });
@@ -179,7 +191,8 @@ export class Controller implements vscode.Disposable {
 
   dispose(): void {
     void this.client.stop();
-    this.pairServer?.dispose();
+    this.mcpServer?.dispose();
+    clearTimeout(this.goalTimer);
     for (const s of this.subs) s.dispose();
   }
 
@@ -298,13 +311,203 @@ export class Controller implements vscode.Disposable {
     }
   }
 
-  private async ensurePairServer(): Promise<PairMcpServer> {
-    if (!this.pairServer) {
+  private async ensureMcpServer(): Promise<OmcodeMcpServer> {
+    if (!this.mcpServer) {
       const version = String((this.ctx.extension.packageJSON as { version?: string }).version ?? "0");
-      this.pairServer = new PairMcpServer(version, (args) => this.proposals.propose(args), (l) => this.log.appendLine(l));
-      await this.pairServer.listen();
+      this.mcpServer = new OmcodeMcpServer(
+        version,
+        () => {
+          const high = settings(this.folder).pairLevel === "high";
+          return {
+            tools: [
+              { ...GOAL_TOOL, call: async (args: unknown) => this.goalToolCall(args) },
+              ...(high ? [{ ...PROPOSE_TOOL, call: (args: unknown) => this.proposals.propose(args) }] : []),
+            ],
+            instructions: high ? HIGH_INSTRUCTIONS : undefined,
+          };
+        },
+        (l) => this.log.appendLine(l),
+      );
+      await this.mcpServer.listen();
     }
-    return this.pairServer;
+    return this.mcpServer;
+  }
+
+  // ───────────────────────── goal mode (src/goal.ts) ─────────────────────────
+
+  /** The goal of the current session: stored per session id in workspaceState, restored paused (like omc). */
+  private syncGoalSession(): void {
+    const id = this.client.sessionId;
+    if (id === this.goalSession) return;
+    this.goalSession = id;
+    this.goalPrevActivity = undefined;
+    const stored = id ? this.ctx.workspaceState.get<Record<string, Goal>>(GOALS_KEY)?.[id] : undefined;
+    const g = restoredGoal(stored);
+    if (g && stored && g.status !== stored.status) this.setGoal(g);
+    else {
+      this.goal = g;
+      this.publishGoal();
+    }
+  }
+
+  private setGoal(g: Goal | undefined): void {
+    this.goal = g && g.status !== "complete" && g.status !== "dropped" ? g : undefined;
+    const id = this.client.sessionId;
+    if (id) {
+      const all = { ...(this.ctx.workspaceState.get<Record<string, Goal>>(GOALS_KEY) ?? {}) };
+      if (this.goal) all[id] = this.goal;
+      else delete all[id];
+      void this.ctx.workspaceState.update(GOALS_KEY, all);
+    }
+    this.publishGoal();
+  }
+
+  private publishGoal(): void {
+    const g = this.goal;
+    this.model.setMeta({
+      goal: g
+        ? { objective: g.objective, status: g.status, tokensUsed: g.tokensUsed, tokenBudget: g.tokenBudget, timeUsedSeconds: g.timeUsedSeconds, continuations: g.continuations }
+        : undefined,
+    });
+    this.flush();
+  }
+
+  private get planMode(): boolean {
+    return this.client.configOptions.find((o) => o.id === "mode")?.currentValue === "plan";
+  }
+
+  /** The model's `mcp__omcode_goal` calls. */
+  private goalToolCall(args: unknown): ToolResult {
+    const r = goalTool(this.goal, args, this.planMode);
+    const created = !this.goal && r.goal;
+    const completed = r.goal?.status === "complete";
+    this.setGoal(r.goal);
+    if (created) this.model.notice("info", `Goal set: ${r.goal!.objective.split("\n")[0].slice(0, 120)}`);
+    if (completed) this.goalCompleted = true;
+    this.flush();
+    return { text: r.text, isError: r.isError };
+  }
+
+  /** Tool activity of the items a run added (goal.c activity(): same digest across continuations = no progress). */
+  private activitySince(keys: Set<string>): string {
+    const parts: string[] = [];
+    for (const it of this.model.items) {
+      if (it.kind !== "tool" || keys.has(it.key)) continue;
+      const out = it.content.map((c) => (c.type === "text" ? c.text : c.type === "diff" ? c.newText : "")).join("\n");
+      parts.push(`${it.name}\u001f${JSON.stringify(it.rawInput)}\u001f${out}\u001f${it.status}`);
+    }
+    return parts.join("\u001e");
+  }
+
+  /** After a run: account it, finish a completed goal, or send the next hidden continuation (~800 ms later, like omc). */
+  private afterGoalRun(r: PromptResult | undefined, startedAt: number, keys: Set<string>, wasContinuation: boolean): void {
+    if (!this.goal && !this.goalCompleted) return;
+    if (this.goalCompleted) {
+      this.goalCompleted = false;
+      this.model.notice("info", "Goal complete; goal mode ended.");
+      this.flush();
+      return;
+    }
+    const g0 = this.goal!;
+    const u = r?.usage;
+    const tokens = (u?.inputTokens ?? 0) + (u?.outputTokens ?? 0) + (u?.cachedWriteTokens ?? 0);
+    if (g0.status === "active" || g0.status === "budget-limited") {
+      const g = account(g0, tokens, (Date.now() - startedAt) / 1000);
+      if (g.status === "budget-limited" && g0.status === "active") this.model.notice("warning", "Goal token budget reached: it stops here. /goal budget <N> raises it.");
+      this.setGoal(g);
+    }
+    const activity = this.activitySince(keys);
+    const go = shouldContinue(this.goal, { planMode: this.planMode, stopReason: r?.stopReason ?? "error", wasContinuation, activity, prevActivity: this.goalPrevActivity });
+    this.goalPrevActivity = wasContinuation ? activity : undefined;
+    if (!go) {
+      if (wasContinuation && this.goal?.status === "active") {
+        this.model.notice("info", "Goal paused: the last continuation made no progress. /goal resume continues.");
+        this.setGoal({ ...this.goal, status: "paused", updatedAt: Date.now() });
+      }
+      return;
+    }
+    clearTimeout(this.goalTimer);
+    this.goalTimer = setTimeout(() => {
+      const g = this.goal;
+      // queued user input goes first; a running turn (or a user message in flight) drops this continuation
+      if (!g || g.status !== "active" || this.client.busy || this.sending > 0 || this.queue.length) return;
+      this.setGoal({ ...g, continuations: g.continuations + 1 });
+      void this.runPrompt({ text: goalContinuation(this.goal!), attachments: [], hidden: "goal-continuation" });
+    }, 800);
+  }
+
+  private goalNotice(level: "info" | "warning", text: string): void {
+    this.model.notice(level, text);
+    this.flush();
+  }
+
+  private goalSummary(g: Goal): string {
+    const budget = g.tokenBudget ? ` / ${g.tokenBudget}` : "";
+    return `Goal [${g.status}]: ${g.objective}\nTokens: ${g.tokensUsed}${budget} · ${g.timeUsedSeconds}s · ${g.continuations} continuation${g.continuations === 1 ? "" : "s"}`;
+  }
+
+  /** /goal and its subcommands, as omc's TUI handles them (interactive.c). */
+  private async goalCommand(arg: string): Promise<void> {
+    if (this.planMode) return this.goalNotice("warning", "Goal mode is blocked while plan mode is active. Exit plan mode first (/plan).");
+    const sub = arg.split(/\s+/)[0] ?? "";
+    const rest = arg.slice(sub.length).trim();
+    const g = this.goal;
+    switch (sub) {
+      case "show":
+        return this.goalNotice("info", g ? this.goalSummary(g) : "No goal. Usage: /goal <objective>");
+      case "pause":
+        if (!g) return this.goalNotice("warning", "No goal to pause.");
+        this.setGoal({ ...g, status: "paused", updatedAt: Date.now() });
+        return this.goalNotice("info", "Goal paused.");
+      case "resume": {
+        if (!g) return this.goalNotice("warning", "No goal to resume.");
+        const limited = g.tokenBudget > 0 && g.tokensUsed >= g.tokenBudget;
+        this.setGoal({ ...g, status: limited ? "budget-limited" : "active", updatedAt: Date.now() });
+        if (limited) return this.goalNotice("warning", "The goal's token budget is spent. /goal budget <N> raises it.");
+        this.goalNotice("info", "Goal resumed.");
+        this.goalPrevActivity = undefined;
+        if (!this.client.busy && this.sending === 0) await this.runPrompt({ text: goalContinuation(this.goal!), attachments: [], hidden: "goal-continuation" });
+        return;
+      }
+      case "drop":
+        if (!g) return this.goalNotice("warning", "No goal to drop.");
+        this.setGoal(undefined);
+        return this.goalNotice("info", "Goal dropped; goal mode ended.");
+      case "budget": {
+        if (!g) return this.goalNotice("warning", "No goal. Usage: /goal <objective>");
+        const b = rest === "off" || !rest ? 0 : Number.parseInt(rest, 10);
+        if (rest !== "off" && rest && !(b > 0)) return this.goalNotice("warning", "Usage: /goal budget <N|off>");
+        const status = g.status === "budget-limited" && (b === 0 || g.tokensUsed < b) ? "active" : g.status === "active" && b > 0 && g.tokensUsed >= b ? "budget-limited" : g.status;
+        this.setGoal({ ...g, tokenBudget: b, status, updatedAt: Date.now() });
+        return this.goalNotice("info", this.goalSummary(this.goal!));
+      }
+      case "set":
+        if (!rest) return this.goalNotice("warning", "Usage: /goal set <objective>");
+        this.setGoal(newGoal(rest, g?.tokenBudget ?? 0));
+        this.goalPrevActivity = undefined;
+        await this.send(rest);
+        return;
+    }
+    if (g) {
+      if (!arg) return this.goalNotice("info", this.goalSummary(g));
+      return this.goalNotice(
+        g.status === "active" ? "info" : "warning",
+        g.status === "active" ? "Goal mode is already active. Use /goal to manage it, or /goal drop to start over." : "Resume the current goal first, or drop it before setting a new objective.",
+      );
+    }
+    if (!arg) return this.goalNotice("info", "Usage: /goal <objective> · /goal show|pause|resume|drop|budget <N|off>|set <objective>");
+    this.setGoal(newGoal(arg, 0));
+    this.goalPrevActivity = undefined;
+    await this.send(arg);
+  }
+
+  /** /guided-goal: the model interviews the user, then creates the goal with its tool. */
+  private async guidedGoal(arg: string): Promise<void> {
+    if (this.planMode) return this.goalNotice("warning", "Goal mode is blocked while plan mode is active. Exit plan mode first (/plan).");
+    if (this.goal) return this.goalNotice("warning", "This session already has a goal: /goal shows it, /goal drop ends it.");
+    if (this.client.busy || this.sending > 0) return this.goalNotice("warning", "Wait for the current turn to finish.");
+    if (!(await this.ensureStarted())) return;
+    await this.runPrompt({ text: guidedGoalInterview(arg), attachments: [], hidden: "guided-goal" });
   }
 
   // ───────────────────────── state & view ─────────────────────────
@@ -326,6 +529,7 @@ export class Controller implements vscode.Disposable {
       void this.proposals.settle();
       for (const i of [...this.interactions.values()]) this.cancelInteraction(i);
     }
+    this.syncGoalSession();
     this.flush();
     this.checkIdle();
     for (const f of this.stateListeners) f();
@@ -374,11 +578,11 @@ export class Controller implements vscode.Disposable {
     this.flush();
   }
 
+  /** Completion lists only what works here: OMCode's own commands and the ones omc runs over ACP. */
   private mergeCommands(): void {
     const local = new Set(LOCAL_COMMANDS.map((c) => c.name).concat(TUI_ONLY, ["switch"]));
     const omc = this.model.meta.commands.filter((c) => c.source === "omc" && !local.has(c.name));
-    const tui: CommandView[] = TUI_ONLY.map((name) => ({ name, description: "Runs in the omc TUI", source: "tui" }));
-    this.model.setMeta({ commands: [...LOCAL_COMMANDS, ...omc, ...tui] });
+    this.model.setMeta({ commands: [...LOCAL_COMMANDS, ...omc] });
   }
 
   // ───────────────────────── editor bridge ─────────────────────────
@@ -586,6 +790,8 @@ export class Controller implements vscode.Disposable {
         images.push({ data: a.data, mimeType: a.mimeType, name: a.name });
       } else blocks.push({ type: "resource", resource: { uri: a.uri, text: wrapAttachment(a.label, a.text), mimeType: "text/plain" } });
     }
+    // goal mode: omc puts its hidden goal context on every prompt while the goal is active (app_goal_context_message)
+    if (this.goal?.status === "active") blocks.push({ type: "text", text: goalContext(this.goal) });
     if (settings(this.folder).editorContext) blocks.push({ type: "text", text: this.editorContext() });
     return { blocks, images };
   }
@@ -648,15 +854,19 @@ export class Controller implements vscode.Disposable {
 
   private async runPrompt(q: QueuedSend): Promise<void> {
     const { blocks, images } = this.blocks(q);
-    this.model.addUser(this.displayText(q), images);
+    if (!q.hidden) this.model.addUser(this.displayText(q), images);
+    else if (q.hidden === "goal-continuation") this.model.notice("info", `↻ Goal continues (${this.goal?.continuations ?? 1})`);
     this.follow.clearAll();
     this.sending++;
     this.onState();
+    const startedAt = Date.now();
+    const before = new Set(this.model.items.map((i) => i.key));
+    let result: PromptResult | undefined;
     try {
-      const r = await this.client.prompt(blocks);
-      if (r.stopReason === "cancelled") this.model.notice("info", "Stopped.");
-      else if (r.stopReason === "max_tokens") this.model.notice("warning", "The model hit its output token limit.");
-      else if (r.stopReason === "refusal") this.model.notice("error", "The model refused to answer.");
+      result = await this.client.prompt(blocks);
+      if (result.stopReason === "cancelled") this.model.notice("info", "Stopped.");
+      else if (result.stopReason === "max_tokens") this.model.notice("warning", "The model hit its output token limit.");
+      else if (result.stopReason === "refusal") this.model.notice("error", "The model refused to answer.");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== "omc exited") this.model.notice("error", msg);
@@ -667,6 +877,7 @@ export class Controller implements vscode.Disposable {
       this.sending--;
       this.onState();
     }
+    this.afterGoalRun(result, startedAt, before, q.hidden === "goal-continuation");
     const next = this.queue.shift();
     if (next) {
       this.model.setMeta({ queue: this.queue.map((x) => x.text) });
@@ -677,6 +888,12 @@ export class Controller implements vscode.Disposable {
   async cancel(): Promise<void> {
     this.queue.length = 0;
     this.model.setMeta({ queue: [] });
+    clearTimeout(this.goalTimer);
+    // like omc's app_goal_on_abort: an interrupted goal pauses instead of continuing on its own
+    if (this.goal?.status === "active") {
+      this.setGoal({ ...this.goal, status: "paused", updatedAt: Date.now() });
+      this.model.notice("info", "Goal paused. /goal resume continues it.");
+    }
     await this.client.cancel();
     this.flush();
   }
@@ -727,6 +944,12 @@ export class Controller implements vscode.Disposable {
         this.flush();
         return true;
       }
+      case "goal":
+        await this.goalCommand(arg);
+        return true;
+      case "guided-goal":
+        await this.guidedGoal(arg);
+        return true;
       case "hub":
       case "models":
         await this.openHub("models");

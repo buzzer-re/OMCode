@@ -344,6 +344,24 @@ export async function run(): Promise<void> {
       assert.ok(models.some((m) => m.selector === "mock/mock-1"), JSON.stringify(models));
     });
 
+    await step("m. goal: /goal sends the objective with the goal context, continues on its own, pauses without progress", async () => {
+      const reqlog = process.env.OMCODE_E2E_REQLOG!;
+      const seen = fs.readFileSync(reqlog, "utf8").trim().split("\n").length;
+      const fresh = () => fs.readFileSync(reqlog, "utf8").trim().split("\n").slice(seen);
+      await withTimeout("send", c.send("/goal say:working on it"));
+      await until("goal paused for lack of progress", () => c.model.meta.goal?.status === "paused");
+      await idle("goal");
+      const reqs = fresh();
+      assert.match(reqs[0], /say:working on it/);
+      assert.match(reqs[0], /<goal_context>/);
+      assert.match(reqs[0], /mcp__omcode_goal/, "omc offers the OMCode goal tool to the model");
+      assert.equal(reqs.filter((r) => r.includes("Continue active goal.")).length, 1, "one continuation, then the no-progress stop");
+      const users = c.model.items.filter((i) => i.kind === "user");
+      assert.equal(users[users.length - 1].kind === "user" && users[users.length - 1].text, "say:working on it", "the continuation is not a user bubble");
+      await withTimeout("drop", c.send("/goal drop"));
+      assert.equal(c.model.meta.goal, undefined);
+    });
+
     await step("j. TUI hand-off and back", async () => {
       const id = c.client.sessionId;
       await c.openInTui();

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { test } from "node:test";
-import { PairMcpServer } from "../../src/pair/mcpServer";
-import { HIGH_INSTRUCTIONS } from "../../src/pair/proposals";
+import { GOAL_TOOL } from "../../src/goal";
+import { OmcodeMcpServer } from "../../src/pair/mcpServer";
+import { HIGH_INSTRUCTIONS, PROPOSE_TOOL } from "../../src/pair/proposals";
 
 interface Reply {
   id: number;
@@ -14,12 +15,19 @@ interface Reply {
 test("relay + server: initialize, tools/list, unknown method, propose round trip, bad token", async () => {
   type Release = (r: { text: string; isError: boolean }) => void;
   const called = Promise.withResolvers<Release>();
-  const server = new PairMcpServer("0.1.0", (args) => {
+  const propose = (args: unknown) => {
     assert.deepEqual(args, { symbol: "f" });
     const { promise, resolve } = Promise.withResolvers<{ text: string; isError: boolean }>();
     called.resolve(resolve);
     return promise;
-  });
+  };
+  const server = new OmcodeMcpServer("0.1.0", () => ({
+    tools: [
+      { ...GOAL_TOOL, call: async () => ({ text: "No active goal.", isError: false }) },
+      { ...PROPOSE_TOOL, call: propose },
+    ],
+    instructions: HIGH_INSTRUCTIONS,
+  }));
   await server.listen();
   try {
     const relay = path.join(__dirname, "..", "..", "src", "pair", "relay.js");
@@ -49,7 +57,7 @@ test("relay + server: initialize, tools/list, unknown method, propose round trip
     const init = await call(1, "initialize", { protocolVersion: "2025-11-25" });
     assert.equal(init.result?.instructions, HIGH_INSTRUCTIONS);
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
-    assert.deepEqual((await call(2, "tools/list")).result?.tools?.map((t) => t.name), ["propose"]);
+    assert.deepEqual((await call(2, "tools/list")).result?.tools?.map((t) => t.name), ["goal", "propose"]);
     assert.equal((await call(3, "server/discover")).error?.code, -32601);
     const pending = call(4, "tools/call", { name: "propose", arguments: { symbol: "f" } });
     const release = await called.promise;

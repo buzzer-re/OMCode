@@ -20,8 +20,8 @@ export interface CommandView {
   name: string;
   description?: string;
   hint?: string;
-  /** "omc": sent to omc as prompt text; "local": handled by OMCode; "tui": opens the omc TUI */
-  source: "omc" | "local" | "tui";
+  /** "omc": sent to omc as prompt text; "local": handled by OMCode */
+  source: "omc" | "local";
 }
 
 export interface Meta {
@@ -41,6 +41,17 @@ export interface Meta {
   queue: string[];
   compacting?: string;
   commands: CommandView[];
+  /** goal mode (OMCode runs it over ACP; see src/goal.ts) */
+  goal?: GoalView;
+}
+
+export interface GoalView {
+  objective: string;
+  status: "active" | "paused" | "budget-limited" | "complete" | "dropped";
+  tokensUsed: number;
+  tokenBudget: number;
+  timeUsedSeconds: number;
+  continuations: number;
 }
 
 export type ToolContentView =

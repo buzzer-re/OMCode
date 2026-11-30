@@ -25,6 +25,7 @@ const scroller = h("div", "transcript", items, working, empty);
 const todoPanel = h("div", "todo-panel");
 const queueBand = h("div", "queue-band");
 const pill = h("div", "wait-pill");
+const goalBar = h("div", "goal-slot");
 const dock = h("div", "np-slot");
 const composer = new Composer();
 const status = h("div", "status-line");
@@ -33,7 +34,8 @@ const hub = new Hub((open) => {
   app.classList.toggle("hub-open", open);
   if (!open) composer.focus();
 });
-app.replaceChildren(header, banner, hub.el, scroller, todoPanel, queueBand, pill, dock, composer.el, status);
+app.replaceChildren(header, banner, hub.el, scroller, todoPanel, queueBand, pill, goalBar, dock, composer.el, status);
+goalBar.hidden = true;
 pill.hidden = true;
 dock.hidden = true;
 
@@ -321,6 +323,55 @@ function renderTodos(m: Meta): void {
   todoPanel.replaceChildren(head, list);
 }
 
+function tokensShort(n: number): string {
+  return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n);
+}
+
+/** Goal mode strip above the composer: status, objective, spend, and the controls (they run the /goal commands). */
+function renderGoal(m: Meta): void {
+  const g = m.goal;
+  const sig = JSON.stringify(g ?? null);
+  if (goalBar.dataset.sig === sig) return;
+  goalBar.dataset.sig = sig;
+  goalBar.hidden = !g;
+  if (!g) {
+    goalBar.replaceChildren();
+    return;
+  }
+  const run = (cmd: string): void => post({ type: "send", text: cmd, attachments: [] });
+  const label: Record<string, [string, string]> = { active: ["GOAL", "live"], paused: ["PAUSED", "off"], "budget-limited": ["BUDGET SPENT", "turn"] };
+  const [text, cls] = label[g.status] ?? [g.status.toUpperCase(), "off"];
+  const mins = Math.floor(g.timeUsedSeconds / 60);
+  const spend = `${tokensShort(g.tokensUsed)}${g.tokenBudget ? ` / ${tokensShort(g.tokenBudget)}` : ""} tokens · ${mins ? `${mins}m ` : ""}${g.timeUsedSeconds % 60}s · ${g.continuations} turn${g.continuations === 1 ? "" : "s"}`;
+  const openKey = uk("$global", "goalOpen");
+  const objective = h("div", `goal-obj${getBool(openKey) ? " open" : ""}`, g.objective);
+  objective.addEventListener("click", () => {
+    setUi(openKey, !getBool(openKey));
+    objective.classList.toggle("open");
+  });
+  const bar = g.tokenBudget ? h("div", "np-bar", h("i")) : null;
+  if (bar) (bar.firstChild as HTMLElement).style.width = `${Math.min(100, Math.round((g.tokensUsed / g.tokenBudget) * 100))}%`;
+  goalBar.replaceChildren(
+    h(
+      "div",
+      "goal",
+      h(
+        "div",
+        "np-top",
+        h("span", `np-state st-${cls}`, h("span", "np-dot"), text),
+        h("span", "goal-spend", spend),
+        h("span", "spacer"),
+        g.status === "active"
+          ? btn(icon("pause"), "tp", () => run("/goal pause"), "Pause the goal")
+          : btn(icon("play", true), "tp", () => run("/goal resume"), "Resume the goal"),
+        btn(icon("close"), "tp", () => run("/goal drop"), "Drop the goal"),
+      ),
+      objective,
+      bar,
+    ),
+  );
+}
+
 function renderQueue(m: Meta): void {
   queueBand.hidden = m.queue.length === 0;
   if (queueBand.hidden) return;
@@ -382,6 +433,7 @@ function applyMeta(m: Meta): void {
   app.dataset.connection = m.connection;
   renderTodos(m);
   renderQueue(m);
+  renderGoal(m);
   composer.setMeta(m);
   renderStatus(m);
   hub.setMeta(m);

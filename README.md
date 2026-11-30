@@ -24,8 +24,14 @@ VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **seconda
   - **Providers**: signed-in accounts (log out) and every provider omc can log in to; **Log in** runs `omc login` in a
     terminal and omc restarts afterwards to load the new models.
 - Code is syntax-colored (code blocks, write previews, diffs, shell commands) and command output keeps its ANSI colors.
-- **Open in omc TUI** hands the session to the real TUI in a terminal for what ACP does not expose
-  (`/tree`, `/branch`, `/settings`, `/goal`, `/loop`, `/btw`, `/context`, `/jobs`, …); closing the
+- **Goal mode** (`/goal <objective>`): omc keeps working on its own, turn after turn, until it verifies the objective is done
+  and calls its goal tool (`mcp__omcode_goal`), with the same prompts and rules as omc's TUI: the goal context on every
+  prompt, a hidden continuation after each turn, Stop pauses, a continuation without progress pauses, an optional token
+  budget. A strip above the composer shows status, spend and Pause/Resume/Drop. `/goal show|pause|resume|drop|budget
+  <N|off>|set <objective>`; `/guided-goal [idea]` has the agent shape the goal with you first. omc's ACP server has no
+  goal mode, so OMCode runs this loop itself; the goal is kept per session and comes back paused.
+- The `/` menu lists only what works in VS Code. **Open in omc TUI** hands the session to the real TUI in a terminal
+  for the TUI-only commands (`/tree`, `/branch`, `/settings`, `/loop`, `/btw`, `/context`, `/jobs`, …); closing the
   terminal or **Reopen here** brings it back.
 
 ## Pair Programming

@@ -1,20 +1,30 @@
-// MCP server that gives omc the `propose` tool (Pair Programming level High). omc starts relay.js as a
-// stdio MCP server; the relay connects back to this local socket, authenticates with a token, and pipes
-// bytes both ways. stdio is used because omc's HTTP MCP client gives up on a reply after ~10 minutes,
+// MCP server for omc's OMCode tools: `goal` (goal mode, always) and `propose` (Pair Programming level High). omc
+// starts relay.js as a stdio MCP server; the relay connects back to this local socket, authenticates with a token,
+// and pipes bytes both ways. stdio is used because omc's HTTP MCP client gives up on a reply after ~10 minutes,
 // while a human may take longer to review a proposal.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { HIGH_INSTRUCTIONS, PROPOSE_TOOL } from "./proposals";
 
 export interface ToolResult {
   text: string;
   isError: boolean;
 }
 
-export type ProposeHandler = (args: unknown) => Promise<ToolResult>;
+export interface McpTool {
+  name: string;
+  description: string;
+  inputSchema: object;
+  call(args: unknown): Promise<ToolResult>;
+}
+
+/** What omc gets at initialize / tools/list (read when omc starts; a level change restarts omc). */
+export interface McpCatalog {
+  tools: McpTool[];
+  instructions?: string;
+}
 
 interface RpcIn {
   id?: number | string | null;
@@ -22,7 +32,7 @@ interface RpcIn {
   params?: { protocolVersion?: string; name?: string; arguments?: unknown };
 }
 
-export class PairMcpServer {
+export class OmcodeMcpServer {
   readonly token = crypto.randomBytes(32).toString("hex");
   readonly socketPath: string;
   private server?: net.Server;
@@ -30,7 +40,7 @@ export class PairMcpServer {
 
   constructor(
     private readonly version: string,
-    private readonly onPropose: ProposeHandler,
+    private readonly catalog: () => McpCatalog,
     private readonly log: (line: string) => void = () => {},
   ) {
     const name = `omcode-${process.pid}-${crypto.randomBytes(8).toString("hex")}`;
@@ -70,7 +80,7 @@ export class PairMcpServer {
         buf = buf.slice(i + 1);
         if (!authed) {
           if (line !== this.token) {
-            this.log("pair MCP: rejected a connection with a bad token");
+            this.log("OMCode MCP: rejected a connection with a bad token");
             sock.destroy();
             return;
           }
@@ -98,7 +108,8 @@ export class PairMcpServer {
     if (msg.id === undefined || msg.id === null) return; // notifications (initialized, cancelled, …)
     const id = msg.id;
     switch (msg.method) {
-      case "initialize":
+      case "initialize": {
+        const { instructions } = this.catalog();
         this.send(target, {
           jsonrpc: "2.0",
           id,
@@ -106,24 +117,26 @@ export class PairMcpServer {
             protocolVersion: msg.params?.protocolVersion ?? "2025-11-25",
             capabilities: { tools: {} },
             serverInfo: { name: "omcode", version: this.version },
-            instructions: HIGH_INSTRUCTIONS,
+            ...(instructions ? { instructions } : {}),
           },
         });
         return;
+      }
       case "ping":
         this.send(target, { jsonrpc: "2.0", id, result: {} });
         return;
       case "tools/list":
-        this.send(target, { jsonrpc: "2.0", id, result: { tools: [PROPOSE_TOOL] } });
+        this.send(target, { jsonrpc: "2.0", id, result: { tools: this.catalog().tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) } });
         return;
       case "tools/call": {
-        if (msg.params?.name !== PROPOSE_TOOL.name) {
+        const tool = this.catalog().tools.find((t) => t.name === msg.params?.name);
+        if (!tool) {
           this.send(target, { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: `Unknown tool: ${msg.params?.name}` }], isError: true } });
           return;
         }
         let r: ToolResult;
         try {
-          r = await this.onPropose(msg.params.arguments);
+          r = await tool.call(msg.params?.arguments);
         } catch (e) {
           r = { text: e instanceof Error ? e.message : String(e), isError: true };
         }
