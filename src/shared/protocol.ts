@@ -1,0 +1,193 @@
+// Messages between the extension host and the chat webview. Types only: this file is compiled into both
+// sides (src/ and webview/), so it must never contain runtime code.
+
+export type PairLevel = "off" | "simple" | "medium" | "high";
+export type Connection = "starting" | "ready" | "crashed" | "tui" | "nofolder" | "stopped";
+
+export interface ConfigOptionView {
+  id: string;
+  name: string;
+  currentValue: string;
+  options: { value: string; name: string; description?: string }[];
+}
+
+export interface TodoView {
+  content: string;
+  status: "pending" | "in_progress" | "completed";
+}
+
+export interface CommandView {
+  name: string;
+  description?: string;
+  hint?: string;
+  /** "omc": sent to omc as prompt text; "local": handled by OMCode; "tui": opens the omc TUI */
+  source: "omc" | "local" | "tui";
+}
+
+export interface Meta {
+  title?: string;
+  sessionId?: string;
+  cwd?: string;
+  cwdLabel?: string;
+  busy: boolean;
+  mode: string; // "default" | "plan"
+  configOptions: ConfigOptionView[];
+  usage?: { used: number; size: number; costUSD?: number };
+  todos: TodoView[];
+  pairLevel: PairLevel;
+  omcVersion?: string;
+  connection: Connection;
+  connectionDetail?: string;
+  queue: string[];
+  compacting?: string;
+  commands: CommandView[];
+}
+
+export type ToolContentView =
+  | { type: "diff"; path: string; oldText: string | null; newText: string }
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
+export interface ImageView {
+  data: string; // base64
+  mimeType: string;
+  name?: string;
+}
+
+export interface HunkView {
+  id: number;
+  oldStart: number;
+  oldLines: string[];
+  newStart: number;
+  newLines: string[];
+  state: "pending" | "approved" | "rejected";
+  comment: string;
+  /** High: approved automatically because an approved proposal contains its lines */
+  auto: boolean;
+}
+
+export interface Action {
+  label: string;
+  command: string;
+  args?: unknown[];
+}
+
+export type ChatItem =
+  | { kind: "user"; key: string; text: string; images: ImageView[]; queued?: boolean }
+  | { kind: "assistant"; key: string; text: string; thinking: string; streaming: boolean }
+  | {
+      kind: "tool";
+      key: string;
+      toolCallId: string;
+      name: string;
+      title: string;
+      toolKind: string;
+      status: "pending" | "in_progress" | "completed" | "failed";
+      rawInput: Record<string, unknown>;
+      content: ToolContentView[];
+      locations: { path: string; line?: number }[];
+    }
+  | { kind: "notice"; key: string; level: "info" | "warning" | "error"; text: string; actions?: Action[] }
+  | {
+      kind: "permission";
+      key: string;
+      requestKey: string;
+      title: string;
+      command?: string;
+      options: { optionId: string; name: string; kind: string }[];
+      pair: boolean;
+      state: "pending" | "answered" | "cancelled";
+      answer?: string;
+    }
+  | {
+      kind: "elicitation";
+      key: string;
+      requestKey: string;
+      message: string;
+      fields: FormField[];
+      state: "pending" | "submitted" | "cancelled";
+    }
+  | {
+      kind: "planReview";
+      key: string;
+      requestKey: string;
+      message: string;
+      planPath?: string;
+      state: "pending" | "approved" | "refined" | "cancelled";
+    }
+  | {
+      kind: "review";
+      key: string;
+      reviewId: number;
+      path: string;
+      relPath: string;
+      granularity: "file" | "hunk";
+      created: boolean;
+      hunks: HunkView[];
+      subtitle?: string;
+      state: "pending" | "approved" | "rejected" | "partial" | "stopped";
+      comment: string;
+    }
+  | {
+      kind: "proposal";
+      key: string;
+      proposalId: number;
+      path: string;
+      relPath: string;
+      symbol: string;
+      change: string;
+      code: string;
+      explanation: string;
+      language: string;
+      state: "pending" | "approved" | "edited" | "rejected" | "cancelled";
+      feedback?: string;
+    }
+  | { kind: "changes"; key: string; files: { path: string; relPath: string; added: number; removed: number }[] };
+
+export type FormField =
+  | { kind: "radio"; name: string; title: string; options: { value: string; label: string }[]; value: string; required: boolean }
+  | { kind: "checkboxes"; name: string; title: string; options: { value: string; label: string }[]; value: string[]; required: boolean }
+  | { kind: "checkbox"; name: string; title: string; value: boolean }
+  | { kind: "number"; name: string; title: string; value: number | ""; min?: number; max?: number; integer: boolean; required: boolean }
+  | { kind: "text"; name: string; title: string; description?: string; value: string; required: boolean; other: boolean };
+
+export type HostMessage =
+  | { type: "reset"; items: ChatItem[]; meta: Meta }
+  | { type: "patch"; upserts: ChatItem[]; removes: string[]; meta?: Meta }
+  | { type: "focusComposer" }
+  | { type: "insertText"; text: string }
+  | { type: "addAttachment"; attachment: Attachment }
+  | { type: "fileMatches"; requestId: number; files: string[] };
+
+export type Attachment =
+  | { kind: "image"; data: string; mimeType: string; name: string }
+  | { kind: "resource"; uri: string; text: string; label: string };
+
+export type ReviewDecision =
+  | { op: "hunk"; hunkId: number; decision: "approve" | "reject"; comment?: string }
+  | { op: "approveAll" }
+  | { op: "rejectAll"; comment?: string }
+  | { op: "submit" }
+  | { op: "openDiff" };
+
+export type ProposalDecision = { op: "approve" } | { op: "edit"; code: string } | { op: "reject"; feedback: string };
+
+export type WebviewMessage =
+  | { type: "ready" }
+  | { type: "send"; text: string; attachments: Attachment[] }
+  | { type: "cancel" }
+  | { type: "dequeue" }
+  | { type: "setConfig"; configId: string; value: string }
+  | { type: "permission"; requestKey: string; optionId: string }
+  | { type: "elicitation"; requestKey: string; action: "accept" | "cancel"; content?: Record<string, unknown> }
+  | { type: "planReview"; requestKey: string; choice: "approve" | "refine"; feedback: string }
+  | { type: "review"; reviewId: number; decision: ReviewDecision }
+  | { type: "proposal"; proposalId: number; decision: ProposalDecision }
+  | { type: "openFile"; path: string; line?: number }
+  | { type: "openDiff"; toolCallId: string }
+  | { type: "openUrl"; url: string }
+  | { type: "command"; command: string; args?: unknown[] }
+  | { type: "copy"; text: string }
+  | { type: "findFiles"; requestId: number; query: string }
+  | { type: "pickImage" }
+  | { type: "error"; message: string };

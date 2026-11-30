@@ -1,0 +1,131 @@
+// OMCode entry point.
+import * as vscode from "vscode";
+import { settings } from "./config";
+import { Controller } from "./session/controller";
+import type { ChatModel } from "./session/model";
+import type { OmcClient } from "./session/omcClient";
+import type { PairLevel, ReviewDecision } from "./shared/protocol";
+import { StatusBar } from "./statusBar";
+import { ChatViewProvider } from "./views/chatView";
+
+/** Returned by activate() for the e2e tests; not a public API. */
+export interface OmcodeTestApi {
+  model(): ChatModel;
+  client(): OmcClient;
+  controller(): Controller;
+  whenIdle(): Promise<void>;
+  send(text: string): Promise<void>;
+  whenReview(): Promise<{ reviewId: number; path: string; hunkIds: number[] }>;
+  whenProposal(): Promise<{ proposalId: number; symbol: string }>;
+  whenPermission(): Promise<{ requestKey: string; title: string }>;
+  answerPermission(requestKey: string, optionId: string): void;
+}
+
+let controller: Controller | undefined;
+
+const LEVELS: { level: PairLevel; label: string; detail: string }[] = [
+  { level: "off", label: "Off", detail: "omc writes files directly." },
+  { level: "simple", label: "Simple", detail: "Approve or reject every write/edit as one whole-file change." },
+  { level: "medium", label: "Medium", detail: "Approve or reject every hunk of every change separately." },
+  {
+    level: "high",
+    label: "High",
+    detail: "omc proposes each function with a line-by-line explanation before writing; only approved code is written without review.",
+  },
+];
+
+export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
+  const c = new Controller(ctx);
+  controller = c;
+  const view = new ChatViewProvider(ctx.extensionUri, (m) => void c.onWebviewMessage(m).catch((e) => c.log.appendLine(`webview message failed: ${String(e)}`)), () => c.onViewReady());
+  c.attachView(view);
+  const status = new StatusBar();
+  c.onStateChange(() => status.update(c.model.meta));
+  status.update(c.model.meta);
+
+  const cmd = (id: string, f: (...args: never[]) => unknown) =>
+    vscode.commands.registerCommand(id, async (...args: never[]) => {
+      try {
+        await f(...args);
+      } catch (e) {
+        c.log.appendLine(`${id} failed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+        void vscode.window.showErrorMessage(`OMCode: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+
+  const askComment = async (prompt: string) => vscode.window.showInputBox({ prompt, placeHolder: "optional" });
+  const decide = (d: ReviewDecision) => c.gate.decide(undefined, d);
+
+  ctx.subscriptions.push(
+    c,
+    status,
+    vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, view, { webviewOptions: { retainContextWhenHidden: true } }),
+    cmd("omcode.focusChat", () => view.reveal()),
+    cmd("omcode.newSession", () => c.newSession()),
+    cmd("omcode.sessions", () => c.pickSession()),
+    cmd("omcode.openInTui", () => c.openInTui()),
+    cmd("omcode.reopenFromTui", () => c.reopenFromTui()),
+    cmd("omcode.togglePlanMode", () => c.togglePlan()),
+    cmd("omcode.selectModel", () => c.selectConfig("model")),
+    cmd("omcode.selectThinking", () => c.selectConfig("thinking")),
+    cmd("omcode.cycleThinking", () => c.cycleThinking()),
+    cmd("omcode.cancel", () => c.cancel()),
+    cmd("omcode.addSelection", () => c.addSelection()),
+    cmd("omcode.addFile", (uri?: vscode.Uri) => c.addFile(uri)),
+    cmd("omcode.attachImage", () => c.attachImage()),
+    cmd("omcode.reviewTurnChanges", () => c.changes.openLast()),
+    cmd("omcode.restart", () => c.restart()),
+    cmd("omcode.showLog", () => c.log.show()),
+    cmd("omcode.selectFolder", () => c.selectFolder()),
+    cmd("omcode.setPairLevel", async () => {
+      const current = settings(c.folder).pairLevel;
+      const pick = await vscode.window.showQuickPick(
+        LEVELS.map((l) => ({ label: l.label, description: l.level === current ? "current" : "", detail: l.detail, level: l.level })),
+        { placeHolder: "Pair Programming level" },
+      );
+      if (!pick) return;
+      const target = vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      await vscode.workspace.getConfiguration("omcode").update("pairProgramming.level", pick.level, target);
+    }),
+    cmd("omcode.pair.approveAll", () => decide({ op: "approveAll" })),
+    cmd("omcode.pair.rejectAll", async (comment?: string) => {
+      const text = typeof comment === "string" ? comment : await askComment("Why? (optional, sent to omc)");
+      if (text === undefined) return;
+      await decide({ op: "rejectAll", comment: text });
+    }),
+    cmd("omcode.pair.submit", () => decide({ op: "submit" })),
+    cmd("omcode.pair.openDiff", () => decide({ op: "openDiff" })),
+    cmd("omcode.pair.decideHunk", async (hunkId: number, decision: "approve" | "reject", comment?: string) => {
+      let text = comment;
+      if (decision === "reject" && text === undefined) {
+        text = await askComment(`Why reject hunk ${hunkId}? (optional, sent to omc)`);
+        if (text === undefined) return;
+      }
+      await decide({ op: "hunk", hunkId, decision, comment: text });
+    }),
+    cmd("omcode.pair.decideProposal", async (decision: "approve" | "reject" | "edit", payload?: string) => {
+      if (decision === "approve") c.proposals.decide(undefined, { op: "approve" });
+      else if (decision === "edit") c.proposals.decide(undefined, { op: "edit", code: payload ?? "" });
+      else {
+        const fb = payload ?? (await vscode.window.showInputBox({ prompt: "Why is the proposal rejected? (sent to omc)" }));
+        if (fb) c.proposals.decide(undefined, { op: "reject", feedback: fb });
+      }
+    }),
+  );
+
+  return {
+    model: () => c.model,
+    client: () => c.client,
+    controller: () => c,
+    whenIdle: () => c.whenIdle(),
+    send: (text) => c.send(text),
+    whenReview: () => c.gate.whenReview(),
+    whenProposal: () => c.proposals.whenProposal(),
+    whenPermission: () => c.whenPermission(),
+    answerPermission: (k, o) => c.answerPermission(k, o),
+  };
+}
+
+export async function deactivate(): Promise<void> {
+  await controller?.client.stop();
+}

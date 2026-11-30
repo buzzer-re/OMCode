@@ -1,0 +1,184 @@
+{
+  "name": "omcode",
+  "displayName": "OMCode",
+  "description": "omc (oh-my-c) coding agent in VS Code, with Pair Programming review",
+  "publisher": "buzzer-re",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.106.0",
+    "node": ">=22"
+  },
+  "main": "./out/src/extension.js",
+  "categories": [
+    "AI",
+    "Programming Languages"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "deps": "node scripts/fetch-deps.mjs",
+    "verify-deps": "node scripts/verify-deps.mjs",
+    "compile": "node scripts/verify-deps.mjs && node node_modules/typescript/bin/tsc -p tsconfig.json && node node_modules/typescript/bin/tsc -p webview/tsconfig.json",
+    "watch": "node node_modules/typescript/bin/tsc -p tsconfig.json -w",
+    "test": "npm run compile && node --test \"out/test/unit/**/*.test.js\"",
+    "test:e2e": "npm run compile && node scripts/run-vscode-tests.mjs",
+    "package": "npm run compile && node scripts/package-vsix.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/vscode": "1.105.0",
+    "@types/node": "22.20.5"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "omcode",
+          "title": "OMCode",
+          "icon": "media/omcode.svg"
+        }
+      ]
+    },
+    "views": {
+      "omcode": [
+        {
+          "type": "webview",
+          "id": "omcode.chat",
+          "name": "Chat"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "OMCode",
+      "properties": {
+        "omcode.omcPath": {
+          "type": "string",
+          "default": "omc",
+          "description": "Path of the omc binary.",
+          "scope": "machine-overridable"
+        },
+        "omcode.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra flags appended to `omc acp` and to the TUI hand-off (for example [\"--model\", \"opus\"])."
+        },
+        "omcode.agentDir": {
+          "type": "string",
+          "default": "",
+          "description": "When set, passed to omc as OMC_CODING_AGENT_DIR (default: ~/.omc/agent).",
+          "scope": "machine-overridable"
+        },
+        "omcode.autoContinue": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the folder's newest non-empty session on start; otherwise start a new session."
+        },
+        "omcode.followAgent": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reveal files omc reads and edits, and highlight the lines it writes."
+        },
+        "omcode.confirmShellCommands": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ask before every shell command when Pair Programming is off (with Pair Programming on, shell commands always ask)."
+        },
+        "omcode.pairProgramming.level": {
+          "type": "string",
+          "enum": [
+            "off",
+            "simple",
+            "medium",
+            "high"
+          ],
+          "enumDescriptions": [
+            "omc writes files directly.",
+            "Approve or reject every write/edit as one whole-file diff.",
+            "Approve or reject every hunk of every change separately.",
+            "omc proposes each function with a line-by-line explanation before writing; only approved code is written without review."
+          ],
+          "default": "off",
+          "scope": "resource",
+          "description": "Pair Programming level."
+        },
+        "omcode.trace": {
+          "type": "boolean",
+          "default": false,
+          "description": "Log every ACP frame to the OMCode output channel."
+        }
+      }
+    },
+    "commands": [
+      { "command": "omcode.focusChat", "title": "Focus Chat", "category": "OMCode" },
+      { "command": "omcode.newSession", "title": "New Session", "category": "OMCode", "icon": "$(add)" },
+      { "command": "omcode.sessions", "title": "Resume Session…", "category": "OMCode", "icon": "$(history)" },
+      { "command": "omcode.openInTui", "title": "Open in omc TUI", "category": "OMCode", "icon": "$(terminal)" },
+      { "command": "omcode.togglePlanMode", "title": "Toggle Plan Mode", "category": "OMCode" },
+      { "command": "omcode.setPairLevel", "title": "Set Pair Programming Level…", "category": "OMCode" },
+      { "command": "omcode.selectModel", "title": "Select Model…", "category": "OMCode" },
+      { "command": "omcode.selectThinking", "title": "Select Thinking Level…", "category": "OMCode" },
+      { "command": "omcode.cycleThinking", "title": "Cycle Thinking Level", "category": "OMCode" },
+      { "command": "omcode.cancel", "title": "Stop", "category": "OMCode" },
+      { "command": "omcode.addSelection", "title": "Add Selection to Chat", "category": "OMCode" },
+      { "command": "omcode.addFile", "title": "Add File to Chat", "category": "OMCode" },
+      { "command": "omcode.attachImage", "title": "Attach Image…", "category": "OMCode" },
+      { "command": "omcode.reviewTurnChanges", "title": "Review Last Turn's Changes", "category": "OMCode" },
+      { "command": "omcode.restart", "title": "Restart omc", "category": "OMCode" },
+      { "command": "omcode.showLog", "title": "Show Log", "category": "OMCode" },
+      { "command": "omcode.selectFolder", "title": "Select Workspace Folder", "category": "OMCode" },
+      { "command": "omcode.pair.approveAll", "title": "Approve All", "category": "OMCode Pair", "icon": "$(check)" },
+      { "command": "omcode.pair.rejectAll", "title": "Reject All", "category": "OMCode Pair", "icon": "$(close)" },
+      { "command": "omcode.pair.submit", "title": "Submit Review", "category": "OMCode Pair", "icon": "$(send)" },
+      { "command": "omcode.pair.decideHunk", "title": "Decide Hunk", "category": "OMCode Pair" },
+      { "command": "omcode.pair.decideProposal", "title": "Decide Proposal", "category": "OMCode Pair" },
+      { "command": "omcode.pair.openDiff", "title": "Open Side-by-Side Diff", "category": "OMCode Pair", "icon": "$(diff)" },
+      { "command": "omcode.reopenFromTui", "title": "Reopen Session in Chat", "category": "OMCode" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "omcode.newSession", "when": "view == omcode.chat", "group": "navigation@1" },
+        { "command": "omcode.sessions", "when": "view == omcode.chat", "group": "navigation@2" },
+        { "command": "omcode.openInTui", "when": "view == omcode.chat", "group": "navigation@3" }
+      ],
+      "editor/title": [
+        { "command": "omcode.pair.approveAll", "when": "omcode.reviewActive", "group": "navigation@1" },
+        { "command": "omcode.pair.rejectAll", "when": "omcode.reviewActive", "group": "navigation@2" },
+        { "command": "omcode.pair.submit", "when": "omcode.reviewActive", "group": "navigation@3" }
+      ],
+      "editor/context": [
+        { "command": "omcode.addSelection", "when": "editorHasSelection", "group": "omcode@1" }
+      ],
+      "explorer/context": [
+        { "command": "omcode.addFile", "when": "!explorerResourceIsFolder", "group": "omcode@1" }
+      ],
+      "editor/title/context": [
+        { "command": "omcode.addFile", "group": "omcode@1" }
+      ],
+      "commandPalette": [
+        { "command": "omcode.selectFolder", "when": "workspaceFolderCount > 1" },
+        { "command": "omcode.pair.approveAll", "when": "omcode.reviewActive" },
+        { "command": "omcode.pair.rejectAll", "when": "omcode.reviewActive" },
+        { "command": "omcode.pair.submit", "when": "omcode.reviewActive" },
+        { "command": "omcode.pair.decideHunk", "when": "false" },
+        { "command": "omcode.pair.decideProposal", "when": "false" },
+        { "command": "omcode.pair.openDiff", "when": "omcode.reviewActive" },
+        { "command": "omcode.reopenFromTui", "when": "false" },
+        { "command": "omcode.addFile", "when": "false" }
+      ]
+    },
+    "keybindings": [
+      { "command": "omcode.togglePlanMode", "key": "alt+shift+p", "when": "focusedView == omcode.chat" },
+      { "command": "omcode.cycleThinking", "key": "shift+tab", "when": "focusedView == omcode.chat" },
+      { "command": "omcode.focusChat", "key": "ctrl+alt+i", "mac": "cmd+alt+i" }
+    ]
+  }
+}

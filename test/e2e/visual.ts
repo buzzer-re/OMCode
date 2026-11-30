@@ -1,0 +1,86 @@
+// Visual walkthrough for manual inspection: drives the chat through its main states and saves screenshots of
+// the (Xvfb) screen into $OMCODE_E2E_SHOTS. Run with OMCODE_E2E_VISUAL=1 OMCODE_E2E_KEEP=1 make e2e.
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as vscode from "vscode";
+import type { OmcodeTestApi } from "../../src/extension";
+import type { PairLevel } from "../../src/shared/protocol";
+
+const shots = process.env.OMCODE_E2E_SHOTS!;
+const work = process.env.OMCODE_E2E_WORK!;
+
+async function pause(ms: number): Promise<void> {
+  await new Promise((r) => setTimeout(r, ms)); // let the webview paint before the screenshot
+}
+
+async function shot(name: string): Promise<void> {
+  await pause(900);
+  fs.mkdirSync(shots, { recursive: true });
+  execFileSync("import", ["-window", "root", path.join(shots, `${name}.png`)]);
+  console.log(`[visual] ${name}.png`);
+}
+
+export async function runVisual(api: OmcodeTestApi): Promise<void> {
+  const c = api.controller();
+  const setLevel = async (level: PairLevel) => {
+    await vscode.workspace.getConfiguration("omcode").update("pairProgramming.level", level, vscode.ConfigurationTarget.Workspace);
+    while (c.model.meta.pairLevel !== level) await pause(25);
+    await api.whenIdle();
+  };
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  await vscode.commands.executeCommand("omcode.focusChat");
+  while (c.model.meta.connection !== "ready") await pause(50);
+  await api.whenIdle();
+  await shot("01-empty");
+
+  await api.send("md:basic");
+  await shot("02-markdown");
+
+  fs.writeFileSync(path.join(work, "calc.c"), "int add(int a, int b) {\n    return a + b;\n}\n\nint sub(int a, int b) {\n    return a - b;\n}\n");
+  await api.send('seq:[["bash",{"command":"ls -la && echo done"}],["read",{"path":"calc.c"}],["write",{"path":"calc.c","content":"int add(int a, int b) {\\n    return a + b;\\n}\\n\\nint mul(int a, int b) {\\n    return a * b;\\n}\\n"}]]');
+  await shot("03-tools");
+
+  await setLevel("medium");
+  const sent = api.send(
+    'seq:[["write",{"path":"calc.c","content":"#include <stdint.h>\\n\\nint add(int a, int b) {\\n    return a + b;\\n}\\n\\nint64_t mul(int64_t a, int64_t b) {\\n    return a * b;\\n}\\n"}]]',
+  );
+  await api.whenReview();
+  await shot("04-medium-review");
+  await vscode.commands.executeCommand("omcode.pair.decideHunk", 1, "approve");
+  await shot("05-medium-one-approved");
+  await vscode.commands.executeCommand("omcode.pair.decideHunk", 2, "reject", "keep int, the ABI is fixed");
+  await vscode.commands.executeCommand("omcode.pair.submit");
+  await sent;
+  await api.whenIdle();
+  await shot("06-medium-done");
+
+  await setLevel("high");
+  const sent2 = api.send(
+    'seq:[["mcp__omcode_propose",{"path":"calc.c","symbol":"div","change":"add","code":"int div(int a, int b) {\\n    return b ? a / b : 0;\\n}","explanation":"Integer division that never traps.\\n\\n1. `int div(int a, int b)` same signature style as `add`.\\n2. `return b ? a / b : 0;` returns 0 instead of dividing by zero, because the firmware has no trap handler."}]]',
+  );
+  await api.whenProposal();
+  await shot("07-high-proposal");
+  // Click the card's Approve button for real (webview → host path); OMCODE_E2E_CLICK="x,y" in screen pixels.
+  const click = process.env.OMCODE_E2E_CLICK?.split(",").map(Number);
+  if (click?.length === 2) {
+    execFileSync("xdotool", ["mousemove", String(click[0]), String(click[1]), "click", "1"]);
+    for (let i = 0; i < 100 && c.model.items.some((it) => it.kind === "proposal" && it.state === "pending"); i++) await pause(50);
+    console.log(`[visual] click approve: ${c.model.items.some((it) => it.kind === "proposal" && it.state === "approved") ? "ok" : "NOT APPROVED"}`);
+  }
+  if (c.model.items.some((it) => it.kind === "proposal" && it.state === "pending")) await vscode.commands.executeCommand("omcode.pair.decideProposal", "approve");
+  await sent2;
+  await api.whenIdle();
+
+  await setLevel("off");
+  await c.togglePlan();
+  const sent3 = api.send('seq:[["write",{"path":"local://div-plan.md","content":"# Add div\\n\\n1. Propose `div`\\n2. Write it\\n"}],["bash",{"command":"propose div"}]]');
+  while (!c.model.items.some((i) => i.kind === "planReview" && i.state === "pending")) await pause(50);
+  await shot("08-plan-review");
+  const card = c.model.items.find((i) => i.kind === "planReview" && i.state === "pending");
+  if (card?.kind === "planReview") c.answerPlan(card.requestKey, "approve", "");
+  await sent3;
+  await api.whenIdle();
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  await shot("09-final");
+}
