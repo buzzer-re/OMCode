@@ -3,7 +3,7 @@
   "displayName": "OMCode",
   "description": "omc (oh-my-c) coding agent in VS Code, with Pair Programming review",
   "publisher": "buzzer-re",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "icon": "media/icon.png",
   "private": true,
   "license": "UNLICENSED",
@@ -86,7 +86,7 @@
         "omcode.followAgent": {
           "type": "boolean",
           "default": true,
-          "description": "Reveal files omc reads and edits, and highlight the lines it writes."
+          "description": "Open the files omc writes and highlight the written lines. Reads and searches never move the editor."
         },
         "omcode.confirmShellCommands": {
           "type": "boolean",

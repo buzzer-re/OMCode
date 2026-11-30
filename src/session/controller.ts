@@ -336,7 +336,6 @@ export class Controller implements vscode.Disposable {
 
   private onUpdate(u: SessionUpdate): void {
     this.model.apply(u);
-    if (u.sessionUpdate === "tool_call" || u.sessionUpdate === "tool_call_update") this.follow.onTool(u);
     if (u.sessionUpdate === "available_commands_update") this.mergeCommands();
     if (u.sessionUpdate === "config_option_update") this.onState();
     this.flush();

@@ -5,7 +5,7 @@ VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **seconda
 
 - Continues the newest session of the opened folder (`omcode.autoContinue`), or pick one with **Resume Session…**.
 - Every file omc writes goes through VS Code: the file opens at the changed lines, written lines are highlighted
-  (`omcode.followAgent`), and a buffer with unsaved changes is never overwritten (omc is told to wait).
+  (`omcode.followAgent`; reads and searches never move the editor), and a buffer with unsaved changes is never overwritten (omc is told to wait).
 - Images: paste or drop screenshots into the composer, or use the attach button.
 - Plan mode (`Alt+Shift+P`, `/plan`): the plan opens in the Markdown preview with Approve / Refine.
 - `/` completes omc's commands, `@` completes files; **Add Selection to Chat** and **Add File to Chat** in the editor and
@@ -37,7 +37,7 @@ code actions, `eval`, `debug`) are denied. Nothing touches the real file before 
 | `omcode.extraArgs` | `[]` | extra flags for `omc acp` and the TUI hand-off, e.g. `["--model", "opus"]` |
 | `omcode.agentDir` | `""` | passed as `OMC_CODING_AGENT_DIR` |
 | `omcode.autoContinue` | `true` | open the folder's newest session on start |
-| `omcode.followAgent` | `true` | reveal files omc reads/edits and highlight written lines |
+| `omcode.followAgent` | `true` | open files omc writes and highlight the written lines (reads never move the editor) |
 | `omcode.confirmShellCommands` | `false` | ask before shell commands when Pair Programming is off |
 | `omcode.pairProgramming.level` | `off` | `off`, `simple`, `medium`, `high` |
 | `omcode.trace` | `false` | log every ACP frame to the OMCode output channel |

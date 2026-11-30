@@ -1,6 +1,6 @@
-// "Follow the agent": reveal files omc reads/edits and highlight the lines it wrote.
+// "Follow the agent": open the files omc writes and highlight the written lines. Reads, greps and searches never
+// touch the editor: they are visible in the chat only.
 import * as vscode from "vscode";
-import type { ToolCallUpdateFields } from "../acp/types";
 import { diffHunks } from "../pair/diff";
 
 export class Follow implements vscode.Disposable {
@@ -13,7 +13,6 @@ export class Follow implements vscode.Disposable {
   /** fsPath → ranges currently highlighted */
   private readonly marks = new Map<string, vscode.Range[]>();
   private readonly subs: vscode.Disposable[] = [];
-  private lastRevealed?: string;
 
   constructor(private readonly enabled: () => boolean) {
     this.subs.push(
@@ -27,17 +26,6 @@ export class Follow implements vscode.Disposable {
         }
       }),
     );
-  }
-
-  /** Reveal the first location of a read/edit/search tool call. */
-  onTool(u: ToolCallUpdateFields): void {
-    if (!this.enabled() || !u.locations?.length) return;
-    if (u.kind && !["read", "edit", "search"].includes(u.kind)) return;
-    const loc = u.locations[0];
-    const key = `${loc.path}:${loc.line ?? ""}`;
-    if (key === this.lastRevealed) return;
-    this.lastRevealed = key;
-    void this.reveal(loc.path, loc.line);
   }
 
   async reveal(file: string, line?: number): Promise<vscode.TextEditor | undefined> {
@@ -76,7 +64,6 @@ export class Follow implements vscode.Disposable {
   /** Called when a new turn starts. */
   clearAll(): void {
     for (const f of [...this.marks.keys()]) this.clearFile(f);
-    this.lastRevealed = undefined;
   }
 
   dispose(): void {

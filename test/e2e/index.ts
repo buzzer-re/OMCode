@@ -81,6 +81,14 @@ export async function run(): Promise<void> {
       assert.ok(c.model.items.some((i) => i.kind === "changes"), "changes footer");
     });
 
+    await step("a2. reads never open or move an editor", async () => {
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      await withTimeout("send", api.send("read:hello.txt"));
+      await idle("read");
+      assert.equal(c.model.findTool((t) => t.name === "read")?.status, "completed");
+      assert.equal(vscode.window.visibleTextEditors.length, 0, "a read opened an editor");
+    });
+
     await step("b. simple: reject with feedback writes nothing", async () => {
       await setLevel("simple");
       const sent = api.send("write:a.txt:x");
