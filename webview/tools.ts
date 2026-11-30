@@ -5,7 +5,7 @@ import { diffLines, splitLines, withContext } from "./diff.js";
 import { btn, h, icon } from "./dom.js";
 import { getBool, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
-import { type Ctx, diffBlock, diffCounts, fileLink, numberedBlock, statusGlyph, str, textBlock, thumbs } from "./widgets.js";
+import { type Ctx, diffBlock, diffCounts, fileLink, numberedBlock, statusIcon, str, textBlock, thumbs } from "./widgets.js";
 
 export type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 export type ToolVariant = "read" | "write" | "edit" | "bash" | "search" | "todo" | "ask" | "propose" | "other";
@@ -48,13 +48,28 @@ function toolPath(it: ToolItem): string | undefined {
   return str(it.rawInput.path) ?? str(it.rawInput.file_path) ?? it.locations[0]?.path ?? it.content.find((c) => c.type === "diff")?.path;
 }
 
-function line(...kids: (Node | string | null)[]): HTMLElement {
-  const el = h("div", "tool-head");
+/** One-line activity row: status icon, verb, target, muted meta. */
+function row(it: ToolItem, iconName: string, verb: string, ...kids: (Node | string | null)[]): HTMLElement {
+  const el = h("div", "act-row", statusIcon(it.status, iconName), h("span", "verb", verb));
   for (const k of kids) if (k !== null) el.append(k);
   return el;
 }
 
-/** Text + image content shown under a card; failures always shown. */
+function meta(text: string): HTMLElement {
+  return h("span", "meta", text);
+}
+
+/** Make a row/header toggle `open` in UI state; adds the chevron. */
+function toggler(ctx: Ctx, it: ToolItem, el: HTMLElement, openKey: string, open: boolean): void {
+  el.classList.add("toggle", open ? "open" : "closed");
+  el.append(h("span", "chev", icon("chevron")));
+  el.addEventListener("click", () => {
+    setUi(openKey, !open);
+    ctx.rerender(it.key);
+  });
+}
+
+/** Text + image content shown under a row; failures always shown. */
 function contentBody(ctx: Ctx, it: ToolItem, max = 12): HTMLElement | null {
   const text = textContent(it.content);
   const imgs = images(it.content);
@@ -65,10 +80,12 @@ function contentBody(ctx: Ctx, it: ToolItem, max = 12): HTMLElement | null {
   return body;
 }
 
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
 export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
   const variant = toolVariant(it);
   const card = h("div", `item tool tool-${variant} status-${it.status}`);
-  const glyph = statusGlyph(it.status);
+  const running = it.status === "in_progress" || it.status === "pending";
   const failedBody = (): HTMLElement | null => (it.status === "failed" ? contentBody(ctx, it) : null);
 
   switch (variant) {
@@ -76,10 +93,7 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
       const path = toolPath(it);
       const loc = it.locations[0];
       const lineNo = loc && (!path || loc.path === path) ? loc.line : undefined;
-      card.append(
-        h("div", "read-group-label"),
-        line(h("span", "tree"), glyph, h("span", "tool-name", "Read "), path ? fileLink(ctx, path, lineNo) : h("span", "dim", it.title)),
-      );
+      card.append(h("div", "read-group-label"), row(it, "file", running ? "Reading" : "Read", path ? fileLink(ctx, path, lineNo) : meta(it.title)));
       // peek: hover shows what omc read, without touching the editor
       const text = textContent(it.content);
       if (text && it.status !== "failed") {
@@ -90,46 +104,47 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
       if (fb) card.append(fb);
       break;
     }
-    case "write": {
-      const path = toolPath(it);
-      const content = str(it.rawInput.content) ?? it.content.find((c): c is Extract<ToolContentView, { type: "diff" }> => c.type === "diff")?.newText ?? "";
-      const lines = splitLines(content);
-      card.append(
-        line(glyph, h("span", "tool-name", "✎ Write: "), path ? fileLink(ctx, path) : h("span", "dim", it.title), lines.length ? h("span", "dim", ` · ${lines.length} line${lines.length === 1 ? "" : "s"}`) : null),
-      );
-      if (lines.length) card.append(h("div", "tool-body", numberedBlock(ctx, it.key, "preview", lines, 6)));
-      const fb = failedBody();
-      if (fb) card.append(fb);
-      break;
-    }
+    case "write":
     case "edit": {
       const path = toolPath(it);
       const diff = it.content.find((c): c is Extract<ToolContentView, { type: "diff" }> => c.type === "diff");
-      const head = line(glyph, h("span", "tool-name", "✎ Edit: "), path ? fileLink(ctx, path) : h("span", "dim", it.title));
-      card.append(head);
-      if (diff) {
-        const rows = withContext(diffLines(splitLines(diff.oldText), splitLines(diff.newText)));
-        const { added, removed } = diffCounts(rows);
-        head.append(
-          h("span", "counts", " ⟦", h("span", "add-c", `+${added}`), "/", h("span", "del-c", `-${removed}`), "⟧"),
-          h("span", "spacer"),
-          btn(h("span", "", icon("diff"), " Diff"), "mini-btn", () => post({ type: "openDiff", toolCallId: it.toolCallId }), "Open diff in editor"),
-        );
-        card.append(h("div", "tool-body", rows.length ? diffBlock(ctx, it.key, "diff", rows, 40) : h("div", "dim", "No changes")));
-        const fb = failedBody();
-        if (fb) card.append(fb);
+      const head = h("div", "box-head", statusIcon(it.status, "pencil"));
+      const openKey = uk(it.key, "open");
+      const open = getBool(openKey, true);
+      let body: HTMLElement | null = null;
+      if (variant === "write") {
+        const content = str(it.rawInput.content) ?? diff?.newText ?? "";
+        const lines = splitLines(content);
+        head.append(h("span", "verb", running ? "Writing" : "Wrote"), path ? fileLink(ctx, path) : meta(it.title));
+        if (lines.length) head.append(meta(plural(lines.length, "line")));
+        if (lines.length) body = numberedBlock(ctx, it.key, "preview", lines, 6);
       } else {
-        const body = contentBody(ctx, it);
-        if (body) card.append(body);
+        head.append(h("span", "verb", running ? "Editing" : "Edited"), path ? fileLink(ctx, path) : meta(it.title));
+        if (diff) {
+          const rows = withContext(diffLines(splitLines(diff.oldText), splitLines(diff.newText)));
+          const { added, removed } = diffCounts(rows);
+          head.append(h("span", "counts", h("span", "add-c", `+${added}`), h("span", "del-c", `−${removed}`)));
+          body = rows.length ? diffBlock(ctx, it.key, "diff", rows, 24) : h("div", "meta pad", "No changes");
+        } else body = contentBody(ctx, it);
       }
+      head.append(h("span", "spacer"));
+      if (diff) head.append(btn(icon("diff"), "icon-btn", () => post({ type: "openDiff", toolCallId: it.toolCallId }), "Open diff in editor"));
+      const box = h("div", "tool-box", head);
+      if (body) {
+        toggler(ctx, it, head, openKey, open);
+        if (open) box.append(body);
+      }
+      card.append(box);
+      const fb = variant === "write" || diff ? failedBody() : null;
+      if (fb) card.append(fb);
       break;
     }
     case "bash": {
       const command = str(it.rawInput.command) ?? it.title;
-      const box = h("div", "bash-box");
-      box.append(h("div", "bash-cmd", glyph, h("span", "prompt", "$ "), h("span", "cmd", command)));
+      const box = h("div", "tool-box bash-box");
+      box.append(h("div", "box-head bash-cmd", statusIcon(it.status, "terminal"), h("span", "cmd", command)));
       const out = textContent(it.content);
-      if (out) box.append(textBlock(ctx, it.key, "out", out, 10, true, it.status === "failed" ? "err" : ""));
+      if (out) box.append(textBlock(ctx, it.key, "out", out, 8, true, it.status === "failed" ? "err" : ""));
       const imgs = images(it.content);
       if (imgs.length) box.append(thumbs(imgs));
       card.append(box);
@@ -140,14 +155,8 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
       const openKey = uk(it.key, "open");
       const open = getBool(openKey, it.status === "failed");
       const count = text ? text.replace(/\n+$/, "").split("\n").length : 0;
-      const head = line(glyph, h("span", "tool-name", "⌕ "), h("span", "", it.title), count && !open ? h("span", "dim", ` · ${count} line${count === 1 ? "" : "s"}`) : null);
-      if (text) {
-        head.classList.add("toggle", open ? "open" : "closed");
-        head.addEventListener("click", () => {
-          setUi(openKey, !open);
-          ctx.rerender(it.key);
-        });
-      }
+      const head = row(it, "search", running ? "Searching" : "Searched", h("span", "target", it.title), count ? meta(plural(count, "line")) : null);
+      if (text) toggler(ctx, it, head, openKey, open);
       card.append(head);
       if (open) {
         const body = contentBody(ctx, it);
@@ -156,26 +165,25 @@ export function renderTool(it: ToolItem, ctx: Ctx): HTMLElement {
       break;
     }
     case "todo":
-      card.append(line(glyph, h("span", "dim", "☑ Todo updated")));
+      card.append(row(it, "list", "Updated todos"));
       break;
     case "ask":
-      card.append(line(glyph, h("span", "dim", "? Asked the user")));
+      card.append(row(it, "question", "Asked you"));
       break;
     case "propose":
-      card.append(line(glyph, h("span", "tool-name", "◆ Proposal: "), h("span", "", str(it.rawInput.symbol) ?? it.title)));
+      // the proposal entry right below it says everything; only a failed call needs its own row
+      card.append(row(it, "diamond", "Proposed", h("span", "target sym", str(it.rawInput.symbol) ?? it.title)));
+      if (it.status === "failed") {
+        const fb = failedBody();
+        if (fb) card.append(fb);
+      } else card.hidden = true;
       break;
     default: {
       const openKey = uk(it.key, "open");
-      const open = getBool(openKey, true);
+      const open = getBool(openKey, it.status === "failed");
       const body = contentBody(ctx, it);
-      const head = line(glyph, h("span", "tool-name", it.title || it.name));
-      if (body) {
-        head.classList.add("toggle", open ? "open" : "closed");
-        head.addEventListener("click", () => {
-          setUi(openKey, !open);
-          ctx.rerender(it.key);
-        });
-      }
+      const head = row(it, "tool", it.title || it.name);
+      if (body) toggler(ctx, it, head, openKey, open);
       card.append(head);
       if (body && open) card.append(body);
       break;

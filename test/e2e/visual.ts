@@ -73,8 +73,14 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   };
   const sent2 = api.send(`seq:[["mcp__omcode_propose",${JSON.stringify(divProposal)}]]`);
   await api.whenProposal();
-  await pause(1800);
+  for (let i = 0; i < 100 && (c.proposals.stage?.progress().typed ?? 0) < 3; i++) await pause(20);
+  await c.proposals.decide(undefined, { op: "pause" });
+  await pause(400);
   await shot("07-high-typing");
+  await c.proposals.decide(undefined, { op: "speed", factor: 3 });
+  await c.proposals.decide(undefined, { op: "resume" });
+  const live = c.model.items.find((it) => it.kind === "proposal" && it.state === "pending");
+  console.log(`[visual] speed: ${live?.kind === "proposal" ? live.speed : "none"}x`);
   while (!c.proposals.stage?.done) await pause(100);
   await shot("07b-high-typed");
   // Click the card's Approve button for real (webview → host path); OMCODE_E2E_CLICK="x,y" in screen pixels.

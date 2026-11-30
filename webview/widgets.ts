@@ -1,7 +1,7 @@
 // Building blocks shared by the transcript cards.
 
 import { type DiffRow } from "./diff.js";
-import { btn, clickable, h } from "./dom.js";
+import { btn, clickable, h, icon } from "./dom.js";
 import { getBool, getStr, hasUi, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
 
@@ -17,14 +17,10 @@ export function spinner(): HTMLElement {
   return h("span", "spin");
 }
 
-export function statusGlyph(status: "pending" | "in_progress" | "completed" | "failed"): HTMLElement {
-  if (status === "in_progress") {
-    const s = spinner();
-    s.classList.add("glyph");
-    return s;
-  }
-  const glyph = status === "pending" ? "○" : status === "completed" ? "●" : "✗";
-  return h("span", `glyph st-${status}`, glyph);
+/** Leading icon of an activity row: the tool's icon, a spinner while it runs, a red cross when it failed. */
+export function statusIcon(status: "pending" | "in_progress" | "completed" | "failed", name: string): HTMLElement {
+  if (status === "in_progress") return h("span", "act-ic running", spinner());
+  return h("span", `act-ic st-${status}`, icon(status === "failed" ? "close" : name));
 }
 
 export function fileLink(ctx: Ctx, path: string, line?: number, label?: string): HTMLElement {
@@ -131,6 +127,7 @@ export function thumbs(images: { data: string; mimeType: string; name?: string }
 function autoGrow(ta: HTMLTextAreaElement): void {
   ta.style.height = "auto";
   ta.style.height = `${Math.min(ta.scrollHeight + 2, 320)}px`;
+  ta.style.overflowY = ta.scrollHeight + 2 > 320 ? "auto" : "hidden";
 }
 
 /** Textarea whose draft lives in UI state (survives re-renders); `data-ui` lets focus be restored. */

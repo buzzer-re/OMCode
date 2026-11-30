@@ -74,7 +74,15 @@ export interface Action {
 
 export type ChatItem =
   | { kind: "user"; key: string; text: string; images: ImageView[]; queued?: boolean }
-  | { kind: "assistant"; key: string; text: string; thinking: string; streaming: boolean }
+  | {
+      kind: "assistant";
+      key: string;
+      text: string;
+      thinking: string;
+      /** how long it thought, when it was observed live (not on replay) */
+      thinkingMs?: number;
+      streaming: boolean;
+    }
   | {
       kind: "tool";
       key: string;
@@ -153,6 +161,8 @@ export type ChatItem =
       total: number;
       typing: boolean;
       paused: boolean;
+      /** playback multiplier (1x / 3x) */
+      speed: number;
       /** the user is editing the staged code in the editor */
       editing: boolean;
       /** note of the line just typed */
@@ -201,7 +211,8 @@ export type ProposalDecision =
   | { op: "resume" }
   | { op: "skip" }
   | { op: "rewind" }
-  | { op: "reveal" };
+  | { op: "reveal" }
+  | { op: "speed"; factor: number };
 
 export type WebviewMessage =
   | { type: "ready" }

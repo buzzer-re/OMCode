@@ -506,13 +506,13 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
     const top = new vscode.Range(topLine, 0, topLine, 0);
     const lens = (range: vscode.Range, title: string, command = "", args: unknown[] = []) => new vscode.CodeLens(range, { title, command, arguments: args });
     const diff = lens(top, "Side-by-side diff", "omcode.pair.openDiff");
-    const typing = staged && r.stage && !r.stage.done ? [lens(top, `typing ${r.stage.progress().typed}/${r.stage.progress().total}`), lens(top, "⏭ Skip", "omcode.pair.skip")] : [];
+    const what = it.created ? `new file ${it.relPath}` : it.relPath;
+    const typing = staged && r.stage && !r.stage.done ? [lens(top, `✦ omc writes ${what} · writing…`), lens(top, "⏭ Type the rest  Alt+]", "omcode.pair.skip")] : [];
     if (r.granularity === "file") {
-      const what = it.created ? `new file ${it.relPath}` : it.relPath;
       return [
         ...typing,
-        lens(top, `✓ Approve change to ${what} (Ctrl+Enter)`, "omcode.pair.approveAll"),
-        lens(top, "✗ Reject… (Alt+R)", staged ? "omcode.pair.rejectInline" : "omcode.pair.rejectAll"),
+        lens(top, "✓ Approve  Ctrl+↵", "omcode.pair.approveAll"),
+        lens(top, "✗ Reject…  Alt+R", staged ? "omcode.pair.rejectInline" : "omcode.pair.rejectAll"),
         diff,
       ];
     }
@@ -523,17 +523,18 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
       const line = firstLine(h);
       const range = new vscode.Range(line, 0, line, 0);
       if (h.auto) {
-        out.push(lens(range, `hunk ${h.id}: covered by approved proposal`));
+        out.push(lens(range, `✓ hunk ${h.id} · covered by the approved proposal`));
         continue;
       }
-      if (h.state !== "pending") out.push(lens(range, `hunk ${h.id} ${h.state}${h.comment ? ` — ${h.comment}` : ""}`));
-      out.push(lens(range, `✓ Approve hunk ${h.id}`, "omcode.pair.decideHunk", [h.id, "approve"]));
-      out.push(lens(range, `✗ Reject hunk ${h.id}`, "omcode.pair.decideHunk", [h.id, "reject"]));
-      if (staged) out.push(lens(range, "💬 Reject with comment", "omcode.pair.commentHunk", [h.id]));
+      if (h.state !== "pending") out.push(lens(range, `${h.state === "approved" ? "✓" : "✗"} hunk ${h.id} ${h.state}${h.comment ? ` — ${h.comment}` : ""}`));
+      else out.push(lens(range, `✦ hunk ${h.id}`));
+      out.push(lens(range, "✓ Approve", "omcode.pair.decideHunk", [h.id, "approve"]));
+      out.push(lens(range, "✗ Reject", "omcode.pair.decideHunk", [h.id, "reject"]));
+      if (staged) out.push(lens(range, "💬 Comment", "omcode.pair.commentHunk", [h.id]));
     }
     // review-wide actions after the hunk actions, so a hunk starting on line 1 keeps its buttons in front
     out.push(
-      lens(top, `Submit (${counts.a}✓ ${counts.r}✗ ${counts.p} pending) (Ctrl+Enter)`, "omcode.pair.submit"),
+      lens(top, counts.p ? `Submit · ${counts.p} left` : "Submit  Ctrl+↵", "omcode.pair.submit"),
       lens(top, "Approve all", "omcode.pair.approveAll"),
       lens(top, "Reject all", "omcode.pair.rejectAll"),
       diff,

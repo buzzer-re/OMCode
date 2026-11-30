@@ -38,8 +38,11 @@ a file with unsaved changes of yours is never used (the proposal is shown in the
 | `Alt+]` / `Alt+[` | skip the typing / rewind and type it again |
 
 Edit in place: change the typed code directly in the editor (or **Edit in file** in the chat) and approve; omc is told
-to write your version. The chat shows a "now playing" card with progress, ⏮ ⏯ ⏭, the current line's note and the
-decisions. Rejections and comments go back to the model as the tool's error, so it redoes the change; a revised proposal
+to write your version. The transcript keeps one compact entry per proposal (`◆ div() proposal · waiting for you`); the
+**Now playing** dock above the composer shows LIVE / PAUSED / YOUR TURN, progress, ⏮ ⏯ ⏭, 1x/3x speed, the current
+line's note and the decisions, and the status bar mirrors that note while omc types. A pending review gets a
+"Waiting for you in file:line →" pill that jumps to it. Rejections and comments go back to the model as the tool's
+error, so it redoes the change; a revised proposal
 of the same function shows `rev N` and the lines that changed glow. With any level on, every shell command asks first,
 and the tools that write files without going through VS Code (subagents, `ast_edit`, LSP code actions, `eval`, `debug`)
 are denied.

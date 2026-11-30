@@ -76,19 +76,28 @@ function appendCursor(root: HTMLElement): void {
   node.append(h("span", "cursor"));
 }
 
+function thoughtLabel(it: Of<"assistant">): string {
+  if (it.thinkingMs === undefined) return "Thought";
+  const s = Math.round(it.thinkingMs / 1000);
+  return s < 60 ? `Thought for ${s}s` : `Thought for ${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
 function renderAssistant(it: Of<"assistant">): HTMLElement {
   const el = h("div", `item assistant${it.streaming ? " streaming" : ""}`);
   if (it.thinking.trim()) {
     const det = h("details", "thinking");
     const openKey = uk(it.key, "thinking");
     det.open = getBool(openKey);
-    det.append(h("summary", "", it.streaming && !it.text ? "Thinking…" : "Thinking"), h("div", "thinking-body", it.thinking));
+    const live = it.streaming && !it.text;
+    det.append(h("summary", "", h("span", live ? "shimmer" : "", live ? "Thinking…" : thoughtLabel(it)), h("span", "chev", icon("chevron"))), h("div", "thinking-body", it.thinking));
     det.addEventListener("toggle", () => setUi(openKey, det.open));
     el.append(det);
   }
-  const body = md(it.text);
-  if (it.streaming) appendCursor(body);
-  el.append(body);
+  if (it.text) {
+    const body = md(it.text);
+    if (it.streaming) appendCursor(body);
+    el.append(body);
+  }
   if (it.text && !it.streaming) {
     el.append(btn(icon("copy"), "copy-msg icon-btn", () => post({ type: "copy", text: it.text }), "Copy message"));
   }
@@ -106,7 +115,7 @@ function renderNotice(it: Of<"notice">): HTMLElement {
 function renderPermission(it: Of<"permission">): HTMLElement {
   const pending = it.state === "pending";
   const card = h("div", `item card permission${pending ? " blocking" : " done"}`);
-  card.append(h("div", "card-head", h("span", "card-title", it.pair ? "Pair programming: approve shell command" : "Allow tool")));
+  card.append(h("div", "card-head", h("span", "card-ic", icon(it.command ? "terminal" : "tool")), h("span", "card-title", it.pair ? "Run this command?" : "Allow tool?")));
   if (it.title) card.append(h("div", "card-sub", it.title));
   if (it.command) card.append(h("pre", "cmd-block", h("span", "prompt", "$ "), it.command));
   if (pending) {
@@ -291,7 +300,7 @@ function renderElicitation(it: Of<"elicitation">): HTMLElement {
 function renderPlanReview(it: Of<"planReview">, ctx: Ctx): HTMLElement {
   const pending = it.state === "pending";
   const card = h("div", `item card plan-review${pending ? " blocking" : " done"}`);
-  const head = h("div", "card-head", h("span", "card-title", "Plan ready for review"), h("span", "spacer"));
+  const head = h("div", "card-head", h("span", "card-ic", icon("list")), h("span", "card-title", "Plan ready for review"), h("span", "spacer"));
   if (it.planPath) head.append(fileLink(ctx, it.planPath, undefined, "Open plan"));
   card.append(head);
   card.append(md(it.message));
@@ -315,12 +324,12 @@ function renderPlanReview(it: Of<"planReview">, ctx: Ctx): HTMLElement {
 
 function renderChanges(it: Of<"changes">, ctx: Ctx): HTMLElement {
   const el = h("div", "item changes");
-  const head = h("div", "changes-head", h("span", "", `${it.files.length} file${it.files.length === 1 ? "" : "s"} changed`), h("span", "spacer"));
-  head.append(btn("Review changes", "mini-btn", () => post({ type: "command", command: "omcode.reviewTurnChanges" })));
+  const head = h("div", "changes-head", h("span", "card-ic", icon("diff")), h("span", "", `${it.files.length} file${it.files.length === 1 ? "" : "s"} changed`), h("span", "spacer"));
+  head.append(btn("Review", "mini-btn", () => post({ type: "command", command: "omcode.reviewTurnChanges" }), "Review this turn's changes"));
   el.append(head);
   const list = h("div", "changes-list");
   for (const f of it.files) {
-    list.append(h("div", "change-row", fileLink(ctx, f.path, undefined, f.relPath), " ", h("span", "add-c", `+${f.added}`), " ", h("span", "del-c", `-${f.removed}`)));
+    list.append(h("div", "change-row", fileLink(ctx, f.path, undefined, f.relPath), h("span", "counts", h("span", "add-c", `+${f.added}`), h("span", "del-c", `−${f.removed}`))));
   }
   el.append(list);
   return el;

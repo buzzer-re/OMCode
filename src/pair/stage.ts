@@ -32,13 +32,14 @@ export type StagedLine = { block: StageBlock; kind: "old" | "new"; index: number
 
 const DECO = {
   dim: vscode.window.createTextEditorDecorationType({ opacity: "0.45" }),
+  // mock 1: proposed lines are translucent over a faint green wash, with a dashed green gutter edge
   ghost: vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
     backgroundColor: new vscode.ThemeColor("diffEditor.insertedLineBackground"),
     borderColor: new vscode.ThemeColor("editorGutter.addedBackground"),
     borderStyle: "dashed",
     borderWidth: "0 0 0 2px",
-    fontStyle: "italic",
+    opacity: "0.6",
     overviewRulerColor: new vscode.ThemeColor("editorOverviewRuler.addedForeground"),
     overviewRulerLane: vscode.OverviewRulerLane.Left,
   }),
@@ -125,6 +126,8 @@ export class InlineStage implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
   paused = false;
+  /** playback multiplier on top of `linesPerSecond` (the chat's 1x/3x) */
+  speed = 1;
   /** the user typed into the staged buffer */
   userEdited = false;
   private closed = false;
@@ -307,7 +310,7 @@ export class InlineStage implements vscode.Disposable {
       this.decorate();
       this.revealLast();
       this.changed.fire();
-      if (this.nextBlock() >= 0) this.timer = setTimeout(() => void tick(), 1000 / this.opts.linesPerSecond);
+      if (this.nextBlock() >= 0) this.timer = setTimeout(() => void tick(), 1000 / (this.opts.linesPerSecond * this.speed));
       else this.changed.fire();
     };
     this.timer = setTimeout(() => void tick(), 120);
@@ -327,6 +330,11 @@ export class InlineStage implements vscode.Disposable {
   resume(): void {
     this.paused = false;
     this.startTimer();
+    this.changed.fire();
+  }
+
+  setSpeed(factor: number): void {
+    this.speed = factor;
     this.changed.fire();
   }
 
@@ -442,9 +450,10 @@ export class InlineStage implements vscode.Disposable {
             hoverMessage: hover,
             renderOptions: {
               after: {
-                contentText: `   L${k + 1} · ${note.length > 96 ? note.slice(0, 95) + "…" : note}`,
+                contentText: note.length > 96 ? note.slice(0, 95) + "…" : note,
                 color: new vscode.ThemeColor("editorCodeLens.foreground"),
                 fontStyle: "italic",
+                margin: "0 0 0 4ch",
               },
             },
           });

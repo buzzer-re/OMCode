@@ -1,6 +1,8 @@
-// Status bar items: model · thinking, Pair Programming level, context usage.
+// Status bar items: model · thinking, Pair Programming level, context usage, and the caption of a live proposal.
 import * as vscode from "vscode";
-import type { Meta } from "./shared/protocol";
+import type { ChatItem, Meta } from "./shared/protocol";
+
+type ProposalItem = Extract<ChatItem, { kind: "proposal" }>;
 
 const LEVEL = { off: "Off", simple: "Simple", medium: "Medium", high: "High" } as const;
 
@@ -14,7 +16,10 @@ export class StatusBar implements vscode.Disposable {
   private readonly model = vscode.window.createStatusBarItem("omcode.model", vscode.StatusBarAlignment.Right, 100);
   private readonly pair = vscode.window.createStatusBarItem("omcode.pair", vscode.StatusBarAlignment.Right, 99);
   private readonly usage = vscode.window.createStatusBarItem("omcode.usage", vscode.StatusBarAlignment.Right, 98);
+  /** Live Coding Theater caption: the note of the line omc just typed, or whose turn it is */
+  private readonly caption = vscode.window.createStatusBarItem("omcode.caption", vscode.StatusBarAlignment.Left, 1000);
   private last = "";
+  private lastCaption = "";
 
   constructor() {
     this.model.name = "OMCode Model";
@@ -23,6 +28,27 @@ export class StatusBar implements vscode.Disposable {
     this.pair.command = "omcode.setPairLevel";
     this.usage.name = "OMCode Context";
     this.usage.command = "omcode.focusChat";
+    this.caption.name = "OMCode Live Proposal";
+    this.caption.command = "omcode.focusChat";
+  }
+
+  /** The proposal being typed into the editor (undefined: none). */
+  playing(p: ProposalItem | undefined): void {
+    const key = p ? JSON.stringify([p.key, p.typed, p.total, p.paused, p.editing, p.caption]) : "";
+    if (key === this.lastCaption) return;
+    this.lastCaption = key;
+    if (!p) {
+      this.caption.hide();
+      return;
+    }
+    const turn = p.typed >= p.total || p.editing;
+    const note = p.caption && !turn ? ` · ${p.caption.length > 72 ? p.caption.slice(0, 71) + "…" : p.caption}` : "";
+    this.caption.text = turn
+      ? `$(bell) ${p.symbol}() is waiting for you · Ctrl+Enter approves`
+      : `${p.paused ? "$(debug-pause)" : "$(record)"} L${p.typed}/${p.total} ${p.symbol}()${note}`;
+    this.caption.tooltip = p.caption ? `L${p.typed} · ${p.caption}` : `omc proposes ${p.symbol}() in ${p.relPath}`;
+    this.caption.backgroundColor = turn ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
+    this.caption.show();
   }
 
   update(m: Meta): void {
@@ -62,5 +88,6 @@ export class StatusBar implements vscode.Disposable {
     this.model.dispose();
     this.pair.dispose();
     this.usage.dispose();
+    this.caption.dispose();
   }
 }

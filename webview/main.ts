@@ -3,11 +3,12 @@
 
 import type { ChatItem, HostMessage, Meta } from "../src/shared/protocol.js";
 import { renderItem } from "./cards.js";
+import { renderNowPlaying } from "./pair.js";
 import { Composer } from "./composer.js";
-import { btn, clickable, h } from "./dom.js";
+import { btn, clickable, h, icon } from "./dom.js";
 import { getBool, loadUi, pruneUi, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
-import { type Ctx, spinner } from "./widgets.js";
+import { type Ctx, spinner, statusIcon } from "./widgets.js";
 
 loadUi();
 
@@ -22,9 +23,13 @@ const empty = h("div", "empty-state");
 const scroller = h("div", "transcript", items, working, empty);
 const todoPanel = h("div", "todo-panel");
 const queueBand = h("div", "queue-band");
+const pill = h("div", "wait-pill");
+const dock = h("div", "np-slot");
 const composer = new Composer();
 const status = h("div", "status-line");
-app.replaceChildren(header, banner, scroller, todoPanel, queueBand, composer.el, status);
+app.replaceChildren(header, banner, scroller, todoPanel, queueBand, pill, dock, composer.el, status);
+pill.hidden = true;
+dock.hidden = true;
 
 let state: ChatItem[] = [];
 const byKey = new Map<string, ChatItem>();
@@ -54,6 +59,7 @@ function relPath(path: string): string {
 
 const ctx: Ctx = {
   rerender(key: string): void {
+    if (key === dockKey) renderDock();
     const item = byKey.get(key);
     const old = els.get(key);
     if (!item || !old) return;
@@ -100,21 +106,23 @@ function swap(old: HTMLElement, next: HTMLElement): void {
 }
 
 /**
- * Agent activity log: adjacent read/search cards collapse into one line, `● Read 3 files · 1 search`, that expands to
+ * Agent activity log: adjacent read/search rows collapse into one line, `Read 3 files · 1 search ›`, that expands to
  * the list (each read row peeks the file on hover). Nothing here ever touches the editor.
  */
 function groupReads(): void {
-  let run: { el: HTMLElement; key: string; search: boolean }[] = [];
+  let run: { el: HTMLElement; key: string; search: boolean; running: boolean }[] = [];
   const flush = (): void => {
     const grouped = run.length > 1;
     const openKey = grouped ? uk(run[0].key, "activityOpen") : "";
     const open = grouped && getBool(openKey);
     const reads = run.filter((r) => !r.search).length;
     const searches = run.length - reads;
+    const running = run.some((r) => r.running);
     run.forEach((r, i) => {
       const el = r.el;
       el.classList.toggle("read-run", grouped);
       el.classList.toggle("read-run-first", grouped && i === 0);
+      el.classList.toggle("read-run-last", grouped && i === run.length - 1);
       el.classList.toggle("activity-hidden", grouped && !open);
       let label = el.querySelector<HTMLElement>(":scope > .read-group-label");
       if (grouped && i === 0) {
@@ -123,27 +131,28 @@ function groupReads(): void {
           el.prepend(label);
         }
         const parts = [reads ? `Read ${reads} file${reads === 1 ? "" : "s"}` : "", searches ? `${searches} search${searches === 1 ? "" : "es"}` : ""].filter(Boolean);
-        const want = `${open ? "▾" : "▸"} ● ${parts.join(" · ")}`;
-        if (label.textContent !== want) label.textContent = want;
-        label.classList.add("toggle");
+        const sig = `${open}|${running}|${parts.join(" · ")}`;
+        if (label.dataset.sig !== sig) {
+          label.dataset.sig = sig;
+          label.className = `read-group-label act-row toggle ${open ? "open" : "closed"}`;
+          label.replaceChildren(statusIcon(running ? "in_progress" : "completed", "file"), h("span", "verb", parts.join(" · ")), h("span", "chev", icon("chevron")));
+        }
         label.onclick = () => {
           setUi(openKey, !open);
           groupReads();
         };
       } else if (label) {
-        label.textContent = "";
+        label.replaceChildren();
+        delete label.dataset.sig;
         label.onclick = null;
       }
-      const tree = el.querySelector(".tree");
-      const branch = grouped ? (i === run.length - 1 ? "└─ " : "├─ ") : "";
-      if (tree && tree.textContent !== branch) tree.textContent = branch;
     });
     run = [];
   };
   for (const it of state) {
     const el = els.get(it.key);
     const search = !!el?.classList.contains("tool-search");
-    if (it.kind === "tool" && el && (el.classList.contains("tool-read") || search)) run.push({ el, key: it.key, search });
+    if (it.kind === "tool" && el && (el.classList.contains("tool-read") || search)) run.push({ el, key: it.key, search, running: it.status === "in_progress" || it.status === "pending" });
     else flush();
   }
   flush();
@@ -159,6 +168,7 @@ function reset(next: ChatItem[]): void {
   for (const it of state) frag.append(render(it));
   items.replaceChildren(frag);
   groupReads();
+  renderDock();
   stick = true;
 }
 
@@ -182,10 +192,58 @@ function patch(upserts: ChatItem[], removes: string[]): void {
     } else {
       state.push(it);
       byKey.set(it.key, it);
-      items.append(render(it));
+      const el = render(it);
+      el.classList.add("enter");
+      items.append(el);
     }
   }
   groupReads();
+  renderDock();
+}
+
+type ProposalItem = Extract<ChatItem, { kind: "proposal" }>;
+type ReviewItem = Extract<ChatItem, { kind: "review" }>;
+let dockKey = "";
+
+/**
+ * Pair chrome above the composer: the now-playing dock for the active High proposal, and a "Waiting for you in
+ * file:line →" pill for a pending review (its card may be scrolled away).
+ */
+function renderDock(): void {
+  const proposals = state.filter((i): i is ProposalItem => i.kind === "proposal" && i.state === "pending");
+  const active = proposals.find((p) => !p.queued) ?? proposals[0];
+  if (!active) {
+    dockKey = "";
+    dock.hidden = true;
+    dock.replaceChildren();
+  } else {
+    const next = renderNowPlaying(active, ctx, { index: proposals.indexOf(active) + 1, count: proposals.length });
+    const old = dock.firstElementChild;
+    if (old instanceof HTMLElement && dockKey === active.key) swap(old, next);
+    else dock.replaceChildren(next);
+    dockKey = active.key;
+    dock.hidden = false;
+  }
+
+  const review = state.find((i): i is ReviewItem => i.kind === "review" && i.state === "pending");
+  pill.hidden = !review;
+  if (!review) {
+    pill.replaceChildren();
+    delete pill.dataset.sig;
+    return;
+  }
+  const hunk = review.hunks.find((x) => x.state === "pending" && !x.auto) ?? review.hunks[0];
+  const line = hunk ? hunk.newStart + 1 : undefined;
+  const where = line ? `${review.relPath}:${line}` : review.relPath;
+  const sig = `${review.key}|${where}`;
+  if (pill.dataset.sig === sig) return;
+  pill.dataset.sig = sig;
+  const el = clickable(h("div", "pill-btn", h("span", "np-dot"), h("span", "", `Waiting for you in ${where}`), icon("arrow")), () => {
+    els.get(review.key)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    post(line ? { type: "openFile", path: review.path, line } : { type: "openFile", path: review.path });
+  });
+  el.title = "Show the change in the editor";
+  pill.replaceChildren(el);
 }
 
 // ------------------------------------------------------------------ chrome
@@ -288,19 +346,25 @@ function renderStatus(m: Meta): void {
   status.title = m.omcVersion ? `omc ${m.omcVersion}` : "";
 }
 
-/** "Working…" line while busy, unless the streaming assistant message already shows a cursor; welcome when empty. */
+/** "Working…" line while busy, unless the streaming assistant message already shows progress or omc waits for the
+ * user (a pending card, the dock or the pill says so); welcome when empty. */
 function renderActivity(): void {
   const m = meta;
   const last = state[state.length - 1];
-  const streamingText = last?.kind === "assistant" && last.streaming && last.text !== "";
-  const showWorking = !!m && m.busy && m.connection === "ready" && !streamingText;
+  const streaming = last?.kind === "assistant" && last.streaming && (last.text !== "" || last.thinking.trim() !== "");
+  const waiting = state.some((i) => (i.kind === "proposal" || i.kind === "review" || i.kind === "permission" || i.kind === "planReview" || i.kind === "elicitation") && i.state === "pending");
+  const showWorking = !!m && m.busy && m.connection === "ready" && !streaming && !waiting;
   working.hidden = !showWorking;
-  if (showWorking && !working.firstChild) working.replaceChildren(spinner(), h("span", "", " Working…"));
+  if (showWorking && !working.firstChild) working.replaceChildren(h("span", "np-dot"), h("span", "shimmer", "Working…"));
   else if (!showWorking) working.replaceChildren();
   const showEmpty = !!m && m.connection === "ready" && state.length === 0 && !m.busy;
   empty.hidden = !showEmpty;
   if (showEmpty && !empty.firstChild) {
-    empty.replaceChildren(h("div", "empty-logo", "{o}"), h("div", "empty-title", "Ask omc anything"), h("div", "dim", "/ for commands · @ to mention files · paste images"));
+    empty.replaceChildren(
+      h("div", "empty-logo", icon("sparkle")),
+      h("div", "empty-title", "What are we building?"),
+      h("div", "empty-hints", h("span", "", h("kbd", "", "/"), " commands"), h("span", "", h("kbd", "", "@"), " files"), h("span", "", "paste images")),
+    );
   }
 }
 

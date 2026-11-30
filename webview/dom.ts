@@ -53,6 +53,21 @@ const ICONS: Record<string, string[]> = {
   copy: ["M5.5 5.5h7v8h-7z", "M3.5 10.5v-8h7"],
   diff: ["M5 2.5v7", "M1.5 6h7", "M8 13.5h6", "M11 3v6"],
   close: ["M4 4l8 8", "M12 4l-8 8"],
+  file: ["M4 1.5h5l3 3v10H4z", "M9 1.5v3h3"],
+  search: ["M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z", "M10.4 10.4L14 14"],
+  pencil: ["M10.5 2.5l3 3-8 8H2.5v-3z", "M9 4l3 3"],
+  check: ["M3 8.5l3 3 7-7"],
+  chevron: ["M6 4l4 4-4 4"],
+  sparkle: ["M8 1.5l1.5 5 5 1.5-5 1.5L8 14.5l-1.5-5-5-1.5 5-1.5z"],
+  play: ["M5 3l8 5-8 5z"],
+  pause: ["M5.5 3.5v9", "M10.5 3.5v9"],
+  next: ["M3.5 3.5l6.5 4.5-6.5 4.5z", "M12.5 3.5v9"],
+  prev: ["M12.5 3.5L6 8l6.5 4.5z", "M3.5 3.5v9"],
+  list: ["M6 4h7.5", "M6 8h7.5", "M6 12h7.5", "M2.5 4h.5", "M2.5 8h.5", "M2.5 12h.5"],
+  question: ["M6 6a2 2 0 1 1 2.8 1.8C8.3 8.1 8 8.6 8 9.2V10", "M8 12.5h.01"],
+  diamond: ["M8 2l6 6-6 6-6-6z"],
+  tool: ["M2.5 13.5l6-6", "M9 7a3 3 0 0 0 4.2-3.9l-1.9 1.9-1.4-1.4 1.9-1.9A3 3 0 0 0 9 7z"],
+  arrow: ["M3 8h10", "M9 4l4 4-4 4"],
 };
 
 export function icon(name: keyof typeof ICONS | string, filled = false): SVGSVGElement {

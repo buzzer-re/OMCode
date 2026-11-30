@@ -40,8 +40,13 @@ export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
   const view = new ChatViewProvider(ctx.extensionUri, (m) => void c.onWebviewMessage(m).catch((e) => c.log.appendLine(`webview message failed: ${String(e)}`)), () => c.onViewReady());
   c.attachView(view);
   const status = new StatusBar();
-  c.onStateChange(() => status.update(c.model.meta));
-  status.update(c.model.meta);
+  const syncStatus = (): void => {
+    status.update(c.model.meta);
+    const live = c.model.items.find((i) => i.kind === "proposal" && i.state === "pending" && i.live && !i.queued);
+    status.playing(live?.kind === "proposal" ? live : undefined);
+  };
+  c.onStateChange(syncStatus);
+  syncStatus();
   // The chat lives in the secondary side bar, which is closed by default: open it once after install.
   if (!ctx.globalState.get<boolean>("omcode.revealedOnce")) {
     void ctx.globalState.update("omcode.revealedOnce", true);

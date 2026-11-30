@@ -115,7 +115,7 @@ export class Composer {
     this.meta = meta;
     if (this.busyShown !== meta.busy) {
       this.busyShown = meta.busy;
-      this.ta.placeholder = meta.busy ? "Steer omc… (Enter to send, Esc to stop)" : "Ask omc… (/ for commands, @ for files)";
+      this.ta.placeholder = meta.busy ? "Steer omc…  (Esc stops)" : "Ask omc…  ( / commands, @ files )";
       this.renderSend();
     }
     const wanted = ["mode", "model", "thinking"];
@@ -179,8 +179,10 @@ export class Composer {
   }
 
   private autoGrow(): void {
+    const max = Math.max(120, window.innerHeight * 0.4);
     this.ta.style.height = "auto";
-    this.ta.style.height = `${Math.min(this.ta.scrollHeight, Math.max(120, window.innerHeight * 0.4))}px`;
+    this.ta.style.height = `${Math.min(this.ta.scrollHeight, max)}px`;
+    this.ta.style.overflowY = this.ta.scrollHeight > max ? "auto" : "hidden";
   }
 
   private showError(msg: string): void {

@@ -2,7 +2,7 @@
 // so they are rendered prominently.
 
 import type { ChatItem, HunkView, ProposalDecision, ReviewDecision } from "../src/shared/protocol.js";
-import { btn, h } from "./dom.js";
+import { btn, clickable, h, icon } from "./dom.js";
 import { codeBlock, renderMarkdown } from "./markdown.js";
 import { clearUi, getBool, setUi, uk } from "./ui.js";
 import { post } from "./vscode.js";
@@ -21,7 +21,7 @@ function hunkRows(hk: HunkView): DiffEntry[] {
 }
 
 function hunkLabel(hk: HunkView): string {
-  return `hunk ${hk.id} · -${hk.oldStart + 1},${hk.oldLines.length} +${hk.newStart + 1},${hk.newLines.length}`;
+  return `-${hk.oldStart + 1},${hk.oldLines.length} +${hk.newStart + 1},${hk.newLines.length}`;
 }
 
 function rowsEl(rows: DiffEntry[]): HTMLElement {
@@ -30,18 +30,26 @@ function rowsEl(rows: DiffEntry[]): HTMLElement {
   return h("div", "diff", body);
 }
 
+function counts(hk: HunkView): HTMLElement {
+  return h("span", "counts", h("span", "add-c", `+${hk.newLines.length}`), h("span", "del-c", `−${hk.oldLines.length}`));
+}
+
+const HUNK_STATE: Record<HunkView["state"], [string, string]> = { pending: ["waiting", "wait"], approved: ["approved", "ok"], rejected: ["rejected", "no"] };
+
 export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
   const pending = it.state === "pending";
   const card = h("div", `item card review${pending ? " blocking" : " done"}`);
   const sendDecision = (decision: ReviewDecision): void => post({ type: "review", reviewId: it.reviewId, decision });
 
-  const head = h("div", "card-head", h("span", "card-title", "Pair review: "), fileLink(ctx, it.path, undefined, it.relPath));
-  if (it.created) head.append(h("span", "dim", " (new file)"));
+  const head = h("div", "card-head", h("span", "card-ic", icon("pencil")), h("span", "card-title", it.created ? "New file" : "Review"), fileLink(ctx, it.path, undefined, it.relPath));
   head.append(h("span", "spacer"));
-  if (pending) head.append(btn("Open diff", "mini-btn", () => sendDecision({ op: "openDiff" })));
-  else head.append(h("span", `state-tag state-${it.state}`, it.state));
+  if (pending) head.append(btn(icon("diff"), "icon-btn", () => sendDecision({ op: "openDiff" }), "Open diff"));
+  else {
+    const cls = it.state === "approved" ? "ok" : it.state === "partial" ? "wait" : "no";
+    head.append(h("span", `pill st-${cls}`, it.state));
+  }
   card.append(head);
-  if (it.subtitle) card.append(h("div", "card-sub dim", it.subtitle));
+  if (it.subtitle) card.append(h("div", "card-sub", it.subtitle));
 
   const approved = it.hunks.filter((x) => x.state === "approved").length;
   const rejected = it.hunks.filter((x) => x.state === "rejected").length;
@@ -50,7 +58,7 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
   if (!pending) {
     const showKey = uk(it.key, "show");
     const show = getBool(showKey);
-    const summary = h("div", "card-foot dim", `${approved} approved · ${rejected} rejected · ${pendingCount} pending `);
+    const summary = h("div", "card-foot", `${approved} approved · ${rejected} rejected`, pendingCount ? ` · ${pendingCount} pending` : "", " ");
     summary.append(
       btn(show ? "Hide diff" : "Show diff", "link-btn", () => {
         setUi(showKey, !show);
@@ -58,8 +66,8 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
       }),
     );
     card.append(summary);
-    if (it.comment) card.append(h("div", "dim feedback", `Comment: ${it.comment}`));
-    if (show) for (const hk of it.hunks) card.append(h("div", `hunk hunk-${hk.state}`, h("div", "hunk-head dim", hunkLabel(hk), " · ", hk.state), rowsEl(hunkRows(hk))));
+    if (it.comment) card.append(h("div", "feedback", h("span", "meta", "You: "), it.comment));
+    if (show) for (const hk of it.hunks) card.append(h("div", `hunk hunk-${hk.state}`, h("div", "hunk-head", h("span", "", `Hunk ${hk.id}`), h("span", "meta", hunkLabel(hk)), counts(hk)), rowsEl(hunkRows(hk))));
     return card;
   }
 
@@ -68,12 +76,12 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
     const block = h("div", "diff");
     const body = h("div", "rows");
     it.hunks.forEach((hk) => {
-      body.append(h("div", "drow hunk-sep", h("span", "ln", ""), h("span", "sign", ""), h("span", "code", `@@ -${hk.oldStart + 1},${hk.oldLines.length} +${hk.newStart + 1},${hk.newLines.length} @@`)));
+      body.append(h("div", "drow hunk-sep", h("span", "ln", ""), h("span", "sign", ""), h("span", "code", `@@ ${hunkLabel(hk)} @@`)));
       for (const r of hunkRows(hk)) body.append(diffRowEl(r));
     });
     block.append(body);
     card.append(block);
-    const ta = draftArea(commentKey, it.comment, "Comment for omc (optional; sent with Reject)", 2);
+    const ta = draftArea(commentKey, it.comment, "Comment for omc (optional; sent with Reject)", 1);
     card.append(ta);
     card.append(
       h(
@@ -83,7 +91,7 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
           sendDecision({ op: "approveAll" });
           sendDecision({ op: "submit" });
         }),
-        btn("Reject", "secondary", () => {
+        btn("Reject", "secondary ghost-danger", () => {
           const comment = ta.value.trim();
           sendDecision(comment ? { op: "rejectAll", comment } : { op: "rejectAll" });
         }),
@@ -94,22 +102,31 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
 
   for (const hk of it.hunks) {
     const box = h("div", `hunk hunk-${hk.state}`);
-    const hhead = h("div", "hunk-head", h("span", "", hunkLabel(hk)), h("span", "spacer"), h("span", `state-tag state-${hk.state}`, hk.state));
+    // inline reviews show the hunk in the editor already; here the diff is one click away
+    const openKey = uk(it.key, `diff${hk.id}`);
+    const open = getBool(openKey, !it.inline && !hk.auto);
+    const [stText, stCls] = hk.auto ? ["auto", "ok"] : HUNK_STATE[hk.state];
+    const hhead = h(
+      "div",
+      `hunk-head toggle ${open ? "open" : "closed"}`,
+      h("span", "chev", icon("chevron")),
+      h("span", "", `Hunk ${hk.id}`),
+      h("span", "meta", hunkLabel(hk)),
+      counts(hk),
+      h("span", "spacer"),
+      h("span", `pill st-${stCls}`, stText),
+    );
+    hhead.addEventListener("click", () => {
+      setUi(openKey, !open);
+      ctx.rerender(it.key);
+    });
     box.append(hhead);
     if (hk.auto) {
-      const openKey = uk(it.key, `auto${hk.id}`);
-      const open = getBool(openKey);
-      const label = h("div", "auto-label dim toggle " + (open ? "open" : "closed"), "covered by approved proposal");
-      label.addEventListener("click", () => {
-        setUi(openKey, !open);
-        ctx.rerender(it.key);
-      });
-      box.append(label);
-      if (open) box.append(rowsEl(hunkRows(hk)));
+      if (open) box.append(h("div", "meta", "Covered by an approved proposal."), rowsEl(hunkRows(hk)));
       card.append(box);
       continue;
     }
-    box.append(rowsEl(hunkRows(hk)));
+    if (open) box.append(rowsEl(hunkRows(hk)));
     const cKey = uk(it.key, `hc${hk.id}`);
     const input = draftInput(cKey, hk.comment, "Comment (sent with Reject)");
     box.append(
@@ -117,96 +134,152 @@ export function renderReview(it: ReviewItem, ctx: Ctx): HTMLElement {
         "div",
         "hunk-actions",
         input,
-        btn("Approve", hk.state === "approved" ? "primary active" : "secondary", () => sendDecision({ op: "hunk", hunkId: hk.id, decision: "approve" })),
-        btn("Reject", hk.state === "rejected" ? "danger active" : "secondary", () => {
+        btn(icon("check"), `chk ok${hk.state === "approved" ? " on" : ""}`, () => sendDecision({ op: "hunk", hunkId: hk.id, decision: "approve" }), "Approve hunk"),
+        btn(icon("close"), `chk no${hk.state === "rejected" ? " on" : ""}`, () => {
           const comment = input.value.trim();
           sendDecision(comment ? { op: "hunk", hunkId: hk.id, decision: "reject", comment } : { op: "hunk", hunkId: hk.id, decision: "reject" });
-        }),
+        }, "Reject hunk"),
       ),
     );
     card.append(box);
   }
 
-  const ta = draftArea(commentKey, it.comment, "Overall comment (sent with Reject all)", 1);
-  const submit = btn("Submit", "primary", () => sendDecision({ op: "submit" }));
+  const ta = draftArea(commentKey, it.comment, "Overall comment (optional)", 1);
+  const submit = btn(pendingCount > 0 ? `Submit (${pendingCount} left)` : "Submit", "primary", () => sendDecision({ op: "submit" }));
   submit.disabled = pendingCount > 0;
   if (pendingCount > 0) submit.title = "Decide every hunk first";
   card.append(
-    h("div", "card-foot", h("span", "counts-line", `${approved} approved · ${rejected} rejected · ${pendingCount} pending`)),
     ta,
     h(
       "div",
       "card-actions",
+      submit,
       btn("Approve all", "secondary", () => sendDecision({ op: "approveAll" })),
-      btn("Reject all", "secondary", () => {
+      btn("Reject all", "secondary ghost-danger", () => {
         const comment = ta.value.trim();
         sendDecision(comment ? { op: "rejectAll", comment } : { op: "rejectAll" });
       }),
-      submit,
     ),
   );
   return card;
 }
 
+function proposalStatus(it: ProposalItem): { text: string; cls: string } {
+  switch (it.state) {
+    case "approved":
+      return { text: "approved", cls: "ok" };
+    case "edited":
+      return { text: "approved · edited", cls: "ok" };
+    case "rejected":
+      return { text: "rejected", cls: "no" };
+    case "cancelled":
+      return { text: "cancelled", cls: "off" };
+    case "pending":
+      break;
+  }
+  if (it.queued) return { text: "queued", cls: "off" };
+  if (!it.live) return { text: "waiting for you", cls: "wait" };
+  if (it.editing) return { text: "you are editing", cls: "wait" };
+  if (it.typed >= it.total) return { text: "waiting for you", cls: "wait" };
+  return it.paused ? { text: "paused", cls: "off" } : { text: "typing", cls: "live" };
+}
+
 /**
- * High-level proposal, "now playing" style: the code is being typed live into the file (InlineStage); this card
- * mirrors it with progress, transport controls, the current line's note as a caption, and the decisions.
+ * High-level proposal in the transcript: one compact entry (`◆ div() proposal · rev 2  [waiting for you]`). The
+ * live controls are in the now-playing dock above the composer.
  */
 export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
+  const st = proposalStatus(it);
   const pending = it.state === "pending";
-  const card = h("div", `item card proposal${pending ? " blocking" : " done"}${it.live && pending ? " live" : ""}`);
-  const decide = (decision: ProposalDecision): void => post({ type: "proposal", proposalId: it.proposalId, decision });
   const where = it.line ? `${it.relPath}:${it.line}` : it.relPath;
-  const head = h(
+  const entry = h(
     "div",
-    "card-head",
-    h("span", "card-title", "◆ "),
-    h("span", "symbol", it.symbol),
-    h("span", `change-badge change-${it.change}`, it.change),
+    "prop-entry",
+    h("span", "prop-ic", icon("diamond")),
+    h("span", "prop-title", h("span", "sym", `${it.symbol}()`), h("span", "meta", it.change === "add" ? " proposal" : ` ${it.change}`)),
+    h("span", `pill st-${st.cls}`, st.text),
+    h("span", "prop-loc", pending ? h("span", "file-link", where) : fileLink(ctx, it.path, it.line, where), h("span", "meta", ` · rev ${it.rev}`)),
   );
-  if (it.rev > 1) head.append(h("span", "rev-tag", `rev ${it.rev}${it.changed ? ` · ${it.changed} changed` : ""}`));
-  head.append(h("span", "spacer"), fileLink(ctx, it.path, it.line, where));
-  if (!pending) head.append(h("span", `state-tag state-${it.state}`, it.state));
-  card.append(head);
-
-  if (!pending) {
-    if (it.feedback) card.append(h("div", "dim feedback", `Feedback: ${it.feedback}`));
-    return card;
+  if (pending) {
+    clickable(entry, () => post({ type: "proposal", proposalId: it.proposalId, decision: { op: "reveal" } }));
+    entry.title = "Show it in the editor";
   }
+  const el = h("div", `item prop prop-${it.state}`, entry);
+  if (!pending && it.feedback) el.append(h("div", "prop-feedback", h("span", "meta", "You: "), it.feedback));
+  return el;
+}
 
-  // live status + transport
-  if (it.queued) card.append(h("div", "live-status dim", "Queued: waits for the proposal before it."));
-  else if (!it.live) card.append(h("div", "live-status warn", it.notLive ?? "Not shown in the editor."));
-  else {
-    const typedAll = it.typed >= it.total;
-    const status = it.editing
-      ? "✎ You are editing it in the file — Approve takes your version"
-      : typedAll
-        ? "✓ Typed — your turn"
-        : it.paused
-          ? `⏸ Paused at L${it.typed}/${it.total}`
-          : `● LIVE  typing L${it.typed}/${it.total}`;
-    const bar = h("div", "live-bar");
-    const fill = h("div", "live-fill");
-    fill.style.width = `${it.total ? Math.round((it.typed / it.total) * 100) : 100}%`;
-    bar.append(fill);
-    const transport = h(
+/**
+ * The "now playing" dock (above the composer) for the active proposal: the code is typed live into the file
+ * (InlineStage); the dock mirrors it with state, progress, transport, the current line's caption and the decisions.
+ */
+export function renderNowPlaying(it: ProposalItem, ctx: Ctx, position: { index: number; count: number }): HTMLElement {
+  const dock = h("div", "np");
+  const decide = (decision: ProposalDecision): void => post({ type: "proposal", proposalId: it.proposalId, decision });
+  const typedAll = it.typed >= it.total;
+  const where = it.line ? `${it.relPath}:${it.line}` : it.relPath;
+  const [stateText, stateCls] = it.queued
+    ? ["QUEUED", "off"]
+    : !it.live
+      ? ["YOUR TURN", "turn"]
+      : it.editing
+        ? ["EDITING", "turn"]
+        : typedAll
+          ? ["YOUR TURN", "turn"]
+          : it.paused
+            ? ["PAUSED", "off"]
+            : ["LIVE", "live"];
+  dock.append(
+    h(
       "div",
-      "transport",
-      btn("⏮", "icon-btn", () => decide({ op: "rewind" }), "Rewind (Alt+[)"),
-      it.paused || typedAll ? btn("▶", "icon-btn", () => decide({ op: "resume" }), "Resume") : btn("⏸", "icon-btn", () => decide({ op: "pause" }), "Pause"),
-      btn("⏭", "icon-btn", () => decide({ op: "skip" }), "Skip (Alt+])"),
+      "np-top",
+      h("span", `np-state st-${stateCls}`, h("span", "np-dot"), stateText),
+      h("span", "np-label", "NOW PLAYING"),
       h("span", "spacer"),
-      btn("Show in file", "link-btn", () => decide({ op: "reveal" })),
+      h("span", "np-rev", `rev ${it.rev}${it.changed ? ` · ${it.changed} changed` : ""}`),
+    ),
+    h("div", "np-title", h("span", "sym", `${it.symbol}()`), h("span", "meta", ` ${it.change}${position.count > 1 ? ` · ${position.index}/${position.count}` : ""}`)),
+  );
+
+  if (it.live && !it.queued) {
+    const fill = h("i");
+    fill.style.width = `${it.total ? Math.round((it.typed / it.total) * 100) : 100}%`;
+    dock.append(h("div", "np-bar", fill));
+    const playing = !it.paused && !typedAll;
+    const speed = (f: number): HTMLButtonElement => btn(`${f}x`, `seg${it.speed === f ? " on" : ""}`, () => decide({ op: "speed", factor: f }), `${f}x typing speed`);
+    dock.append(
+      h(
+        "div",
+        "np-tr",
+        btn(icon("prev", true), "tp", () => decide({ op: "rewind" }), "Rewind (Alt+[)"),
+        playing ? btn(icon("pause"), "tp", () => decide({ op: "pause" }), "Pause") : btn(icon("play", true), "tp", () => decide({ op: "resume" }), "Resume"),
+        btn(icon("next", true), "tp", () => decide({ op: "skip" }), "Type the rest (Alt+])"),
+        h("span", "segs", speed(1), speed(3)),
+        h("span", "spacer"),
+        h("span", "np-meta", `L${it.typed}/${it.total}`),
+      ),
     );
-    card.append(h("div", `live-status${typedAll ? " your-turn" : ""}`, status), bar, transport);
-    if (it.caption) card.append(h("div", "caption", h("span", "caption-line", `L${it.typed}`), h("span", "", it.caption)));
+    if (it.caption) dock.append(h("div", "np-cap", h("span", "lno", `L${it.typed}`), h("span", "", it.caption)));
+  } else if (it.queued) dock.append(h("div", "np-note", "Waits for the proposal before it."));
+  else dock.append(h("div", "np-note warn", it.notLive ?? "Not shown in the editor."));
+
+  if (!it.queued) {
+    const waiting = !it.live || typedAll || it.editing;
+    const go = clickable(h("div", `np-go${waiting ? " wait" : ""}`, h("span", "", waiting ? `Waiting for you in ${where}` : `Typing into ${where}`), icon("arrow")), () => decide({ op: "reveal" }));
+    go.title = "Show it in the editor";
+    dock.append(go);
   }
 
   if (it.explanation) {
-    const md = h("div", "md why");
-    md.append(renderMarkdown(it.explanation, { post }));
-    card.append(md);
+    const whyKey = uk(it.key, "why");
+    const open = getBool(whyKey);
+    const why = h("div", `np-why${open ? " open" : ""}`);
+    why.append(renderMarkdown(it.explanation, { post }));
+    why.addEventListener("click", () => {
+      setUi(whyKey, !open);
+      ctx.rerender(it.key);
+    });
+    dock.append(why);
   }
 
   const editingKey = uk(it.key, "editing");
@@ -214,24 +287,21 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
   const codeKey = uk(it.key, "code");
   const fbKey = uk(it.key, "feedback");
   const showCodeKey = uk(it.key, "showCode");
-  const editing = getBool(editingKey);
-  const rejecting = getBool(rejectingKey);
   const toggle = (key: string, value: boolean, focusKey?: string): void => {
     setUi(key, value);
     ctx.rerender(it.key);
     if (focusKey) document.querySelector<HTMLElement>(`[data-ui="${CSS.escape(focusKey)}"]`)?.focus();
   };
 
-  if (editing) {
-    const ta = draftArea(codeKey, it.code, "", Math.min(24, Math.max(4, it.code.split("\n").length)));
+  if (getBool(editingKey)) {
+    const ta = draftArea(codeKey, it.code, "", Math.min(16, Math.max(4, it.code.split("\n").length)));
     ta.classList.add("code-edit");
     ta.spellcheck = false;
-    card.append(
-      h("div", "code-lang-label dim", it.language || "text"),
+    dock.append(
       ta,
       h(
         "div",
-        "card-actions",
+        "np-actions",
         btn("Approve edited", "primary", () => decide({ op: "edit", code: ta.value })),
         btn("Cancel", "secondary", () => {
           clearUi(codeKey);
@@ -239,34 +309,34 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
         }),
       ),
     );
-    return card;
+    return dock;
   }
 
-  // the code itself is in the editor when live; here it is one click away
+  // the code itself is in the editor when live; otherwise it is shown here
   const showCode = !it.live || getBool(showCodeKey);
-  if (it.live) card.append(btn(showCode ? "▾ Hide code and line notes" : `▸ Code and line notes (${it.notes.length})`, "link-btn toggle-code", () => toggle(showCodeKey, !showCode)));
+  if (it.live && !it.queued && it.notes.length) dock.append(btn(showCode ? "Hide line notes" : `Line notes (${it.notes.length})`, "link-btn np-more", () => toggle(showCodeKey, !showCode)));
   if (showCode) {
-    card.append(codeBlock(it.code, it.language, { post }));
+    if (!it.live) dock.append(codeBlock(it.code, it.language, { post }));
     if (it.notes.length) {
       const list = h("div", "line-notes");
-      for (const n of it.notes) list.append(h("div", "line-note", h("span", "caption-line", `L${n.line}`), h("span", "", n.note)));
-      card.append(list);
+      for (const n of it.notes) list.append(h("div", "line-note", h("span", "lno", `L${n.line}`), h("span", "", n.note)));
+      dock.append(list);
     }
   }
 
-  if (rejecting) {
-    const ta = draftArea(fbKey, "", "Why reject? omc will use this feedback (required)", 2);
+  if (getBool(rejectingKey)) {
+    const ta = draftArea(fbKey, "", "Why? omc revises the proposal from this (required)", 2);
     const err = h("div", "form-error");
-    card.append(
+    dock.append(
       ta,
       err,
       h(
         "div",
-        "card-actions",
+        "np-actions",
         btn("Send", "danger", () => {
           const feedback = ta.value.trim();
           if (!feedback) {
-            err.textContent = "Feedback is required to reject.";
+            err.textContent = "Say why, so omc can revise it.";
             ta.focus();
             return;
           }
@@ -275,18 +345,19 @@ export function renderProposal(it: ProposalItem, ctx: Ctx): HTMLElement {
         btn("Cancel", "secondary", () => toggle(rejectingKey, false)),
       ),
     );
-    return card;
+    return dock;
   }
 
-  card.append(
+  if (it.queued) return dock;
+  dock.append(
     h(
       "div",
-      "card-actions",
-      btn(it.editing ? "Approve edited" : "Approve", "primary", () => decide({ op: "approve" }), "Ctrl+Enter in the editor"),
+      "np-actions",
+      btn(h("span", "", it.editing ? "Approve edited" : "Approve", h("kbd", "", "Ctrl+↵")), "primary", () => decide({ op: "approve" }), "Approve (Ctrl+Enter in the editor)"),
       it.live ? btn("Edit in file", "secondary", () => decide({ op: "editInPlace" })) : btn("Edit…", "secondary", () => toggle(editingKey, true, codeKey)),
-      btn("Reject", "secondary", () => toggle(rejectingKey, true, fbKey)),
+      btn("Reject…", "secondary ghost-danger", () => toggle(rejectingKey, true, fbKey), "Reject with a reason (Alt+R in the editor)"),
     ),
   );
-  if (it.live) card.append(h("div", "hint dim", "In the editor: Alt+X objects to a line · Alt+R rejects · Ctrl+Enter approves"));
-  return card;
+  if (it.live) dock.append(h("div", "np-hint", h("kbd", "", "Alt+X"), " object to a line · ", h("kbd", "", "Alt+R"), " reject · ", h("kbd", "", "Alt+]"), " type the rest"));
+  return dock;
 }

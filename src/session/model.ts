@@ -46,6 +46,8 @@ export class ChatModel {
   /** assistant item receiving chunks without a messageId */
   private openAssistant?: string;
   private replayingUserKey?: string;
+  /** assistant key → when its current thinking span started; settles into `thinkingMs` when the answer (or the turn) begins */
+  private readonly thinkStart = new Map<string, number>();
   /** toolCallId → card key; providers may reuse call ids across turns, so a finished card is never reused */
   private readonly toolKeys = new Map<string, string>();
 
@@ -99,13 +101,26 @@ export class ChatModel {
     this.openAssistant = undefined;
     this.replayingUserKey = undefined;
     this.toolKeys.clear();
+    this.thinkStart.clear();
     this.resetPending = true;
   }
 
   /** Ends streaming state of the open assistant message (turn end, tool call, user message). */
   closeAssistant(): void {
-    if (this.openAssistant) this.update(this.openAssistant, "assistant", (a) => (a.streaming = false));
+    if (this.openAssistant) {
+      this.settleThinking(this.openAssistant);
+      this.update(this.openAssistant, "assistant", (a) => (a.streaming = false));
+    }
     this.openAssistant = undefined;
+  }
+
+  /** Replayed history arrives in one burst, so sub-second spans are not shown as a duration. */
+  private settleThinking(key: string): void {
+    const start = this.thinkStart.get(key);
+    if (start === undefined) return;
+    this.thinkStart.delete(key);
+    const ms = Date.now() - start;
+    if (ms >= 1000) this.update(key, "assistant", (a) => (a.thinkingMs = (a.thinkingMs ?? 0) + ms));
   }
 
   addUser(text: string, images: ImageView[]): string {
@@ -165,6 +180,8 @@ export class ChatModel {
           else a.thinking += text;
           a.streaming = true;
         });
+        if (u.sessionUpdate === "agent_message_chunk") this.settleThinking(key);
+        else if (!this.thinkStart.has(key)) this.thinkStart.set(key, Date.now());
         return;
       }
       case "user_message_chunk": {

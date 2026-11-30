@@ -104,6 +104,7 @@ export class ProposalManager {
       total: codeLines.length,
       typing: false,
       paused: false,
+      speed: 1,
       editing: false,
       changed: changed.size,
       queued: !!this.active,
@@ -167,6 +168,7 @@ export class ProposalManager {
       it.total = prog?.total ?? p.codeLines.length;
       it.typing = !!st?.typing;
       it.paused = !!st?.paused;
+      it.speed = st?.speed ?? 1;
       it.editing = !!st?.userEdited;
       it.caption = st?.caption();
     });
@@ -195,6 +197,9 @@ export class ProposalManager {
         return;
       case "rewind":
         await st?.rewind();
+        return;
+      case "speed":
+        st?.setSpeed(d.factor);
         return;
       case "reveal":
         if (st) {
@@ -338,22 +343,22 @@ export class ProposalManager {
     if (!p || !st || !p.block || st.doc !== doc) return [];
     const at = new vscode.Range(st.rangeOf(p.block).start.line, 0, st.rangeOf(p.block).start.line, 0);
     const lens = (title: string, command = "", args: unknown[] = []) => new vscode.CodeLens(at, { title, command, arguments: args });
-    const head = `◆ ${p.args.symbol} · ${p.args.change}${p.rev > 1 ? ` · rev ${p.rev}` : ""}`;
+    const head = `✦ omc proposes ${p.args.symbol}() · ${p.args.change} · rev ${p.rev}${p.changed.size ? ` · ${p.changed.size} changed` : ""}`;
     if (!st.done && !st.userEdited) {
       return [
-        // no line counter here: CodeLens refreshes lag behind fast typing; the chat card shows progress
-        lens(`${head} · typing…`),
+        // no line counter here: CodeLens refreshes lag behind fast typing; the chat dock shows progress
+        lens(`${head} · writing…`),
         st.paused ? lens("▶ Resume", "omcode.pair.resume") : lens("⏸ Pause", "omcode.pair.pause"),
-        lens("⏭ Skip", "omcode.pair.skip"),
-        lens("✗ Object (Alt+X)", "omcode.pair.objectLine"),
+        lens("⏭ Type the rest  Alt+]", "omcode.pair.skip"),
+        lens("✗ Object to a line  Alt+X", "omcode.pair.objectLine"),
       ];
     }
     return [
       lens(head),
-      lens(st.userEdited ? "✓ Approve edited (Ctrl+Enter)" : "✓ Approve (Ctrl+Enter)", "omcode.pair.decideProposal", ["approve"]),
-      lens("✎ Edit in place", "omcode.pair.editInPlace"),
-      lens("✗ Reject… (Alt+R)", "omcode.pair.rejectInline"),
-      lens("⏮ Rewind", "omcode.pair.rewind"),
+      lens(st.userEdited ? "✓ Approve edited  Ctrl+↵" : "✓ Approve  Ctrl+↵", "omcode.pair.decideProposal", ["approve"]),
+      lens("✎ Edit", "omcode.pair.editInPlace"),
+      lens("✗ Reject…  Alt+R", "omcode.pair.rejectInline"),
+      lens("⏮ Replay", "omcode.pair.rewind"),
     ];
   }
 
