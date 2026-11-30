@@ -27,7 +27,7 @@ export class StatusBar implements vscode.Disposable {
     this.pair.name = "OMCode Pair Programming";
     this.pair.command = "omcode.setPairLevel";
     this.usage.name = "OMCode Context";
-    this.usage.command = "omcode.focusChat";
+    this.usage.command = { command: "omcode.hub", title: "Usage", arguments: ["usage"] };
     this.caption.name = "OMCode Live Proposal";
     this.caption.command = "omcode.focusChat";
   }

@@ -133,4 +133,11 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   await pause(300);
   console.log(`[visual] ctrl+. back to editor: ${calc.document.getText().includes("ZZ") ? "ok" : "FOCUS NOT IN EDITOR"}`);
   await vscode.commands.executeCommand("workbench.action.files.revert");
+
+  // Hub tabs (data from the omc CLI against the e2e agent dir: the mock provider's models, no usage, the login list)
+  for (const tab of ["models", "usage", "providers"]) {
+    await vscode.commands.executeCommand("omcode.hub", tab);
+    await pause(tab === "providers" ? 4000 : 2500);
+    await shot(`12-hub-${tab}`);
+  }
 }

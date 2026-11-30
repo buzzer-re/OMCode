@@ -20,9 +20,10 @@ import { ChangeTracker } from "../bridge/changeTracker";
 import { Follow } from "../bridge/follow";
 import { SnapshotStore } from "../bridge/snapshots";
 import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
+import { loginProviders, type OmcRunner, parseModels, parseRoles, parseUsage, readCredentials, runOmc } from "../hub";
 import { pickImages } from "../imagePicker";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
-import { localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
+import { agentDir, localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
 import { describeEditor, formatEditorContext, wrapAttachment } from "./editorContext";
 import { PairMcpServer } from "../pair/mcpServer";
 import { LineComments } from "../pair/comments";
@@ -30,14 +31,14 @@ import { ProposalManager } from "../pair/proposalManager";
 import { ProposalStore } from "../pair/proposals";
 import { PairGate } from "../pair/review";
 import { AutosaveGuard } from "../pair/stage";
-import type { Attachment, ChatItem, CommandView, FormField, ImageView, WebviewMessage } from "../shared/protocol";
+import type { Attachment, ChatItem, CommandView, FormField, HubRequest, HubTab, ImageView, WebviewMessage } from "../shared/protocol";
 import type { ChatViewProvider } from "../views/chatView";
 import { configOptionViews, ChatModel } from "./model";
 import { OmcClient, type StartMode } from "./omcClient";
 
 /** omc builtins that only exist in the TUI (no text-mode handler over ACP). */
 export const TUI_ONLY = [
-  "settings", "setup", "providers", "login", "logout", "tree", "branch", "rewind", "hub", "subagents", "agents", "context", "jobs",
+  "settings", "setup", "tree", "branch", "rewind", "subagents", "agents", "context", "jobs",
   "goal", "guided-goal", "loop", "btw", "session", "tools", "hotkeys", "debug", "record", "pause", "skills", "restart", "clear",
   "delete", "queue", "quiet", "migrate", "open", "todo", "exit", "quit",
 ];
@@ -53,6 +54,12 @@ const LOCAL_COMMANDS: CommandView[] = [
   { name: "export", description: "Export the session to HTML", hint: "[path]", source: "local" },
   { name: "local", description: "Open a local:// file of this session", source: "local" },
   { name: "copy", description: "Copy the last answer", source: "local" },
+  { name: "hub", description: "Models, usage and providers", source: "local" },
+  { name: "models", description: "Browse models, set the session model and roles", source: "local" },
+  { name: "usage", description: "Context, cost and provider usage limits", source: "local" },
+  { name: "providers", description: "Signed-in accounts; log in or out", source: "local" },
+  { name: "login", description: "Log in to a provider", hint: "[provider]", source: "local" },
+  { name: "logout", description: "Log out of a provider", source: "local" },
 ];
 
 interface Interaction {
@@ -720,6 +727,25 @@ export class Controller implements vscode.Disposable {
         this.flush();
         return true;
       }
+      case "hub":
+      case "models":
+        await this.openHub("models");
+        return true;
+      case "usage":
+        if (arg) return false;
+        await this.openHub("usage");
+        return true;
+      case "login":
+        if (arg) {
+          this.login(arg);
+          return true;
+        }
+        await this.openHub("providers");
+        return true;
+      case "providers":
+      case "logout":
+        await this.openHub("providers");
+        return true;
     }
     if (TUI_ONLY.includes(name)) {
       this.model.notice("info", `/${name} runs in the omc TUI.`, [{ label: "Open in omc TUI", command: "omcode.openInTui" }]);
@@ -785,7 +811,7 @@ export class Controller implements vscode.Disposable {
     if (!(await this.ensureStarted())) return;
     const opt = this.client.configOptions.find((o) => o.id === id);
     if (!opt) {
-      void vscode.window.showWarningMessage(id === "model" ? "No models available. Run omc login in the TUI." : "This model has no thinking levels.");
+      void vscode.window.showWarningMessage(id === "model" ? "No models available. Log in to a provider first (/login)." : "This model has no thinking levels.");
       return;
     }
     const pick = await vscode.window.showQuickPick(
@@ -800,6 +826,111 @@ export class Controller implements vscode.Disposable {
     if (!opt?.options.length) return;
     const i = opt.options.findIndex((o) => o.value === opt.currentValue);
     await this.setConfig("thinking", opt.options[(i + 1) % opt.options.length].value);
+  }
+
+  // ───────────────────────── hub: models, usage, providers ─────────────────────────
+
+  private omcRunner(): OmcRunner {
+    const s = settings(this.folder);
+    return { omcPath: s.omcPath, env: omcEnv(s.agentDir), cwd: this.folder };
+  }
+
+  async openHub(tab: HubTab): Promise<void> {
+    await this.view?.focus();
+    this.view?.post({ type: "hubOpen", tab });
+  }
+
+  /** Webview Hub requests (also driven directly by the e2e tests). */
+  async hub(req: HubRequest): Promise<void> {
+    const r = this.omcRunner();
+    const fail = (part: HubTab, e: unknown): void => this.view?.post({ type: "hubData", data: { part, error: e instanceof Error ? e.message : String(e) } });
+    switch (req.op) {
+      case "load":
+        if (req.part === "models") {
+          try {
+            const [models, roles] = await Promise.all([runOmc(r, ["models", "--json"], 60_000), runOmc(r, ["config", "get", "modelRoles", "--json"]).catch(() => "{}")]);
+            this.view?.post({ type: "hubData", data: { part: "models", models: parseModels(models), roles: parseRoles(roles) } });
+          } catch (e) {
+            fail("models", e);
+          }
+        } else if (req.part === "usage") {
+          try {
+            if (req.refresh) await runOmc(r, ["usage", "invalidate"]).catch(() => "");
+            this.view?.post({ type: "hubData", data: parseUsage(await runOmc(r, ["usage", "--json"], 60_000)) });
+          } catch (e) {
+            fail("usage", e);
+          }
+        } else {
+          try {
+            const providers = await loginProviders(r);
+            this.view?.post({ type: "hubData", data: { part: "providers", providers, credentials: readCredentials(agentDir(r.env)) } });
+          } catch (e) {
+            fail("providers", e);
+          }
+        }
+        return;
+      case "useModel": {
+        const opt = this.client.configOptions.find((o) => o.id === "model");
+        if (!opt?.options.some((o) => o.value === req.selector)) {
+          void vscode.window.showWarningMessage(`${req.selector} is not available to this session (omc's enabledModels, or it needs a restart after a login).`);
+          return;
+        }
+        await this.setConfig("model", req.selector);
+        return;
+      }
+      case "setRole":
+        try {
+          // `config set modelRoles` replaces the whole record: merge into what the global config.yml has
+          const global: unknown = JSON.parse(await runOmc(r, ["config", "list", "--scope", "global", "--json"]));
+          const entry = typeof global === "object" && global !== null ? (global as Record<string, { value?: unknown }>).modelRoles : undefined;
+          const roles = entry && typeof entry.value === "object" && entry.value !== null ? { ...(entry.value as Record<string, unknown>) } : {};
+          roles[req.role] = req.selector;
+          const out: unknown = JSON.parse(await runOmc(r, ["config", "set", "modelRoles", JSON.stringify(roles), "--json"]));
+          const by = typeof out === "object" && out !== null ? (out as { overriddenBy?: string }).overriddenBy : undefined;
+          if (by) void vscode.window.showWarningMessage(`Saved the ${req.role} role, but the ${by} setting overrides it.`);
+          await this.hub({ op: "load", part: "models" });
+        } catch (e) {
+          void vscode.window.showErrorMessage(`Could not set the ${req.role} model: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        return;
+      case "login":
+        this.login(req.provider);
+        return;
+      case "logout": {
+        const ok = await vscode.window.showWarningMessage(`Log out of ${req.provider}? omc forgets its stored credentials.`, { modal: true }, "Log out");
+        if (ok !== "Log out") return;
+        try {
+          await runOmc(r, ["logout", req.provider]);
+        } catch (e) {
+          void vscode.window.showErrorMessage(`Logout failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        await this.credentialsChanged();
+        return;
+      }
+    }
+  }
+
+  /** `omc login <id>` needs prompts (browser, pasted code, API key): it runs in a terminal; omc restarts after. */
+  login(provider: string): void {
+    const r = this.omcRunner();
+    const term = vscode.window.createTerminal({ name: `omc login ${provider}`, shellPath: r.omcPath, shellArgs: ["login", provider], cwd: r.cwd, env: r.env });
+    term.show();
+    const sub = vscode.window.onDidCloseTerminal((t) => {
+      if (t !== term) return;
+      sub.dispose();
+      void this.credentialsChanged();
+    });
+    this.subs.push(sub);
+  }
+
+  /** New or removed credentials: refresh the Hub and restart omc (deferred past a running turn) so models follow. */
+  private async credentialsChanged(): Promise<void> {
+    await this.hub({ op: "load", part: "providers" });
+    if (this.client.running) {
+      this.model.notice("info", `Accounts changed: omc restarts to pick them up${this.client.busy ? " after the current turn" : ""}.`);
+      this.flush();
+      void this.client.restart().catch((err) => this.log.appendLine(`restart failed: ${String(err)}`));
+    }
   }
 
   private async fork(): Promise<void> {
@@ -945,6 +1076,9 @@ export class Controller implements vscode.Disposable {
         return;
       case "pickImage":
         await this.attachImage();
+        return;
+      case "hub":
+        await this.hub(m.request);
         return;
       case "error":
         this.log.appendLine(`[webview] ${m.message}`);

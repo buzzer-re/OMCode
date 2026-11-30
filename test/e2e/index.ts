@@ -6,6 +6,8 @@ import * as vscode from "vscode";
 import type { OmcodeTestApi } from "../../src/extension";
 import type { PairLevel } from "../../src/shared/protocol";
 import { runVisual } from "./visual";
+import { parseModels, parseRoles, runOmc } from "../../src/hub";
+import { omcEnv } from "../../src/omc/launcher";
 
 const work = process.env.OMCODE_E2E_WORK!;
 const logFile = process.env.OMCODE_E2E_LOG;
@@ -328,6 +330,18 @@ export async function run(): Promise<void> {
       const user = [...c.model.items].reverse().find((i) => i.kind === "user");
       assert.equal(user?.kind === "user" && user.text, "say:ok");
       await vscode.workspace.getConfiguration("omcode").update("editorContext", false, vscode.ConfigurationTarget.Workspace);
+    });
+
+    await step("l. hub: roles merge into omc's modelRoles; models come from omc", async () => {
+      const s = vscode.workspace.getConfiguration("omcode");
+      const runner = { omcPath: s.get<string>("omcPath")!, env: omcEnv(s.get<string>("agentDir")), cwd: work };
+      await c.hub({ op: "setRole", role: "smol", selector: "mock/mock-1" });
+      await c.hub({ op: "setRole", role: "plan", selector: "mock/mock-1:high" });
+      const roles = parseRoles(await runOmc(runner, ["config", "get", "modelRoles", "--json"]));
+      assert.equal(roles.smol, "mock/mock-1");
+      assert.equal(roles.plan, "mock/mock-1:high", "the second role did not replace the first");
+      const models = parseModels(await runOmc(runner, ["models", "--json"]));
+      assert.ok(models.some((m) => m.selector === "mock/mock-1"), JSON.stringify(models));
     });
 
     await step("j. TUI hand-off and back", async () => {

@@ -15,8 +15,17 @@ VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **seconda
   `Ctrl+.` in the chat jumps back to the editor. In the editor this takes over VS Code's Quick Fix shortcut (Quick Fix
   stays on the light bulb; rebind either in Keyboard Shortcuts if you prefer). The `{o}` button in the editor toolbar
   opens the chat too.
+- **Hub** (gauge button in the chat's title bar, `/hub`, `/models`, `/usage`, `/providers`, `/login`, or the context %
+  in the status bar), read from omc's own CLI so it shows what omc sees:
+  - **Models**: every model omc can use, grouped by provider (context window, thinking, image input, $/1M tokens);
+    click one to switch this session, **role** sets omc's `default`/`smol`/`slow`/`plan` model (`omc config set modelRoles`).
+  - **Usage**: this session's context window and cost, plus each subscription's limits (5-hour, weekly, spend caps…) with
+    reset times (`omc usage --json`; ↻ bypasses omc's 5-minute cache).
+  - **Providers**: signed-in accounts (log out) and every provider omc can log in to; **Log in** runs `omc login` in a
+    terminal and omc restarts afterwards to load the new models.
+- Code is syntax-colored (code blocks, write previews, diffs, shell commands) and command output keeps its ANSI colors.
 - **Open in omc TUI** hands the session to the real TUI in a terminal for what ACP does not expose
-  (`/tree`, `/branch`, `/hub`, `/settings`, `/login`, `/goal`, `/loop`, `/btw`, `/context`, `/jobs`, …); closing the
+  (`/tree`, `/branch`, `/settings`, `/goal`, `/loop`, `/btw`, `/context`, `/jobs`, …); closing the
   terminal or **Reopen here** brings it back.
 
 ## Pair Programming

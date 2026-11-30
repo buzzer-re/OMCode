@@ -3,7 +3,7 @@
   "displayName": "OMCode",
   "description": "omc (oh-my-c) coding agent in VS Code, with Pair Programming review",
   "publisher": "buzzer-re",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "icon": "media/icon.png",
   "private": true,
   "license": "UNLICENSED",
@@ -162,6 +162,12 @@
         "title": "Open in omc TUI",
         "category": "OMCode",
         "icon": "$(terminal)"
+      },
+      {
+        "command": "omcode.hub",
+        "title": "Models, Usage & Providers",
+        "category": "OMCode",
+        "icon": "$(dashboard)"
       },
       {
         "command": "omcode.togglePlanMode",
@@ -349,6 +355,11 @@
           "command": "omcode.openInTui",
           "when": "view == omcode.chat",
           "group": "navigation@3"
+        },
+        {
+          "command": "omcode.hub",
+          "when": "view == omcode.chat",
+          "group": "navigation@0"
         }
       ],
       "editor/title": [

@@ -73,6 +73,7 @@ export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
     cmd("omcode.focusChat", () => view.focus()),
     // Ctrl+. from the editor: the selection (if any) goes along as an attachment
     cmd("omcode.chatFromEditor", () => (vscode.window.activeTextEditor?.selection.isEmpty === false ? c.addSelection() : view.focus())),
+    cmd("omcode.hub", (tab?: unknown) => c.openHub(tab === "usage" || tab === "providers" ? tab : "models")),
     cmd("omcode.newSession", () => c.newSession()),
     cmd("omcode.sessions", () => c.pickSession()),
     cmd("omcode.openInTui", () => c.openInTui()),

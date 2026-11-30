@@ -4,6 +4,7 @@
 import type { ChatItem, HostMessage, Meta } from "../src/shared/protocol.js";
 import { renderItem } from "./cards.js";
 import { renderNowPlaying } from "./pair.js";
+import { Hub } from "./hub.js";
 import { Composer } from "./composer.js";
 import { btn, clickable, h, icon } from "./dom.js";
 import { getBool, loadUi, pruneUi, setUi, uk } from "./ui.js";
@@ -27,7 +28,12 @@ const pill = h("div", "wait-pill");
 const dock = h("div", "np-slot");
 const composer = new Composer();
 const status = h("div", "status-line");
-app.replaceChildren(header, banner, scroller, todoPanel, queueBand, pill, dock, composer.el, status);
+// the Hub (models, usage, providers) replaces the transcript area while open; the composer stays
+const hub = new Hub((open) => {
+  app.classList.toggle("hub-open", open);
+  if (!open) composer.focus();
+});
+app.replaceChildren(header, banner, hub.el, scroller, todoPanel, queueBand, pill, dock, composer.el, status);
 pill.hidden = true;
 dock.hidden = true;
 
@@ -257,7 +263,7 @@ function renderHeader(m: Meta): void {
   const badges = h("div", "badges");
   if (m.pairLevel !== "off") badges.append(btn(`Pair: ${PAIR_LABEL[m.pairLevel] ?? m.pairLevel}`, "badge pair", () => command("omcode.setPairLevel"), "Change pair programming level"));
   if (m.mode === "plan") badges.append(btn("Plan", "badge plan", () => command("omcode.togglePlanMode"), "Leave plan mode"));
-  // New / History / TUI live in the view's title bar (package.json view/title menu)
+  // New / History / TUI / Hub live in the view's title bar (package.json view/title menu)
   header.replaceChildren(title, badges, h("span", "spacer"));
 }
 
@@ -378,6 +384,7 @@ function applyMeta(m: Meta): void {
   renderQueue(m);
   composer.setMeta(m);
   renderStatus(m);
+  hub.setMeta(m);
 }
 
 // ------------------------------------------------------------------ messages
@@ -409,6 +416,12 @@ window.addEventListener("message", (e: MessageEvent<unknown>) => {
       return;
     case "fileMatches":
       composer.onFileMatches(msg.requestId, msg.files);
+      return;
+    case "hubOpen":
+      hub.open(msg.tab);
+      return;
+    case "hubData":
+      hub.setData(msg.data);
       return;
   }
   renderActivity();

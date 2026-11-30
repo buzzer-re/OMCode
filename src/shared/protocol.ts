@@ -189,7 +189,71 @@ export type HostMessage =
   | { type: "focusComposer" }
   | { type: "insertText"; text: string }
   | { type: "addAttachment"; attachment: Attachment }
-  | { type: "fileMatches"; requestId: number; files: string[] };
+  | { type: "fileMatches"; requestId: number; files: string[] }
+  | { type: "hubOpen"; tab: HubTab }
+  | { type: "hubData"; data: HubData };
+
+// ───────────── Hub (models, usage, providers), fed by omc's CLI (`models/usage/config --json`, RPC login list) ─────────────
+
+export type HubTab = "models" | "usage" | "providers";
+
+export interface HubModel {
+  selector: string;
+  provider: string;
+  name: string;
+  contextWindow: number | null;
+  maxTokens: number | null;
+  reasoning: boolean;
+  thinking: string[] | null;
+  image: boolean;
+  /** $ per 1M tokens; undefined when the catalog has no price */
+  cost?: { input: number; output: number };
+}
+
+export interface HubLimit {
+  label: string;
+  window?: string;
+  resetsAt?: number;
+  /** 0..1 */
+  used?: number;
+  amount?: string;
+  status?: "ok" | "warning" | "exhausted";
+}
+
+export interface HubUsageReport {
+  provider: string;
+  account?: string;
+  plan?: string;
+  fetchedAt: number;
+  limits: HubLimit[];
+  notes: string[];
+}
+
+export interface HubProvider {
+  id: string;
+  name: string;
+  authenticated: boolean;
+}
+
+export interface HubCredential {
+  id: string;
+  type: "oauth" | "api_key" | string;
+  email?: string;
+  expires?: number;
+}
+
+export type HubData =
+  | { part: "models"; models: HubModel[]; roles: Record<string, string> }
+  | { part: "usage"; reports: HubUsageReport[]; unreported: { provider: string; type: string; account?: string }[]; generatedAt: number }
+  | { part: "providers"; providers: HubProvider[]; credentials: HubCredential[] }
+  | { part: "models" | "usage" | "providers"; error: string };
+
+export type HubRequest =
+  | { op: "load"; part: HubTab; refresh?: boolean }
+  | { op: "useModel"; selector: string }
+  | { op: "setRole"; role: string; selector: string }
+  | { op: "login"; provider: string }
+  | { op: "logout"; provider: string };
 
 export type Attachment =
   | { kind: "image"; data: string; mimeType: string; name: string }
@@ -232,4 +296,5 @@ export type WebviewMessage =
   | { type: "copy"; text: string }
   | { type: "findFiles"; requestId: number; query: string }
   | { type: "pickImage" }
+  | { type: "hub"; request: HubRequest }
   | { type: "error"; message: string };
