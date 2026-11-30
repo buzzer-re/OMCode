@@ -105,4 +105,18 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   await api.whenIdle();
   await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   await shot("09-final");
+
+  // attach-image picker: its own title bar with Up / Attach / Close; Enter on the focused image attaches it
+  fs.mkdirSync(path.join(work, "shots"), { recursive: true });
+  fs.writeFileSync(path.join(work, "shots", "tiny.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+  const picked = vscode.commands.executeCommand("omcode.attachImage");
+  await pause(800);
+  await shot("10-attach-picker");
+  await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+  await pause(500);
+  await shot("10b-attach-folder");
+  await vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+  await picked;
+  await pause(300);
+  await shot("10c-attached");
 }

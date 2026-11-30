@@ -6,7 +6,8 @@ VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **seconda
 - Continues the newest session of the opened folder (`omcode.autoContinue`), or pick one with **Resume Session…**.
 - Every file omc writes goes through VS Code: the file opens at the changed lines, written lines are highlighted
   (`omcode.followAgent`; reads and searches never move the editor), and a buffer with unsaved changes is never overwritten (omc is told to wait).
-- Images: paste or drop screenshots into the composer, or use the attach button.
+- Images: paste or drop screenshots into the composer, or use the attach button (a picker with Up and Close buttons:
+  check images across folders, Enter opens the focused folder or attaches the focused image).
 - Plan mode (`Alt+Shift+P`, `/plan`): the plan opens in the Markdown preview with Approve / Refine.
 - `/` completes omc's commands, `@` completes files; **Add Selection to Chat** and **Add File to Chat** in the editor and
   explorer menus.

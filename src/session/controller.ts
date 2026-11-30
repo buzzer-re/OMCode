@@ -20,6 +20,7 @@ import { ChangeTracker } from "../bridge/changeTracker";
 import { Follow } from "../bridge/follow";
 import { SnapshotStore } from "../bridge/snapshots";
 import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
+import { pickImages } from "../imagePicker";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
 import { PairMcpServer } from "../pair/mcpServer";
@@ -970,12 +971,10 @@ export class Controller implements vscode.Disposable {
   }
 
   async attachImage(): Promise<void> {
-    const picks = await vscode.window.showOpenDialog({
-      canSelectMany: true,
-      filters: { Images: ["png", "jpg", "jpeg", "gif", "webp"] },
-      openLabel: "Attach",
-    });
-    for (const uri of picks ?? []) {
+    const home = this.folder ?? os.homedir();
+    const start = vscode.workspace.workspaceFolders?.find((f) => f.uri.fsPath === home)?.uri ?? vscode.Uri.file(home);
+    const picks = await pickImages(start);
+    for (const uri of picks) {
       const bytes = await vscode.workspace.fs.readFile(uri);
       if (bytes.byteLength > 20 * 1024 * 1024) {
         void vscode.window.showErrorMessage(`Image file too large: ${path.basename(uri.fsPath)} exceeds 20 MB limit.`);

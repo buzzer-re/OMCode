@@ -3,7 +3,7 @@
   "displayName": "OMCode",
   "description": "omc (oh-my-c) coding agent in VS Code, with Pair Programming review",
   "publisher": "buzzer-re",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "icon": "media/icon.png",
   "private": true,
   "license": "UNLICENSED",
