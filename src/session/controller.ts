@@ -24,6 +24,7 @@ import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
 import { loginProviders, type OmcRunner, parseModels, parseRoles, parseUsage, readCredentials, runOmc } from "../hub";
 import { pickImages } from "../imagePicker";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
+import { SHADOW_FORKS_KEY } from "../autocomplete/shadow";
 import { agentDir, localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
 import { describeEditor, formatEditorContext, wrapAttachment } from "./editorContext";
 import { account, GOAL_TOOL, type Goal, goalContext, goalContinuation, goalTool, guidedGoalInterview, newGoal, restoredGoal, shouldContinue } from "../goal";
@@ -166,6 +167,7 @@ export class Controller implements vscode.Disposable {
         if (process.env.OMCODE_E2E_LOG) fs.appendFileSync(process.env.OMCODE_E2E_LOG, l + "\n");
       },
       trace: () => settings(this.folder).trace,
+      hiddenSession: (id) => this.hiddenSessions().has(id),
     });
     this.subs.push(
       this.log,
@@ -993,10 +995,20 @@ export class Controller implements vscode.Disposable {
     await this.client.switchSession("new");
   }
 
+  /** Sessions OMCode created for itself (autocomplete's shadow forks): hidden from Resume and from continue. */
+  hiddenSessions(): Set<string> {
+    return new Set((this.ctx.globalState.get<{ id: string }[]>(SHADOW_FORKS_KEY) ?? []).map((f) => f.id));
+  }
+
+  /** A buffer Pair Programming is typing into (autocomplete stays away from it). */
+  isStaged(doc: vscode.TextDocument): boolean {
+    return this.proposals.stage?.doc === doc || this.gate.stage?.doc === doc;
+  }
+
   async pickSession(): Promise<void> {
     if (this.refuseWhileBusy()) return;
     if (!(await this.ensureStarted())) return;
-    const list = (await this.client.listSessions()).filter((s) => (s._meta?.messageCount ?? 0) > 0);
+    const list = (await this.client.listSessions()).filter((s) => (s._meta?.messageCount ?? 0) > 0 && !this.hiddenSessions().has(s.sessionId));
     if (!list.length) {
       void vscode.window.showInformationMessage("No saved sessions for this folder.");
       return;

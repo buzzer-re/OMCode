@@ -50,6 +50,8 @@ export interface ClientHooks {
   settlePending(reason: "cancel" | "close"): Promise<void>;
   log(line: string): void;
   trace(): boolean;
+  /** sessions OMCode made for itself (autocomplete forks): never continued or listed */
+  hiddenSession(id: string): boolean;
 }
 
 export type ClientConnection = "stopped" | "starting" | "ready" | "crashed";
@@ -119,7 +121,7 @@ export class OmcClient {
     const conn = this.conn!;
     if (mode === "continue") {
       const list = await conn.request<SessionListResult>("session/list", { cwd: folder });
-      const hit = list.sessions.find((s) => (s._meta?.messageCount ?? 0) > 0);
+      const hit = list.sessions.find((s) => (s._meta?.messageCount ?? 0) > 0 && !this.hooks.hiddenSession(s.sessionId));
       if (hit) {
         mode = "load";
         sessionId = hit.sessionId;

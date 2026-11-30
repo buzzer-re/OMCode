@@ -1,5 +1,7 @@
 // OMCode entry point.
+import * as fs from "node:fs";
 import * as vscode from "vscode";
+import { Autocomplete } from "./autocomplete";
 import { settings } from "./config";
 import { Controller } from "./session/controller";
 import type { ChatModel } from "./session/model";
@@ -47,6 +49,16 @@ export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
   };
   c.onStateChange(syncStatus);
   syncStatus();
+  // inline AI autocomplete from a hidden fork of this chat (src/autocomplete)
+  const autocomplete = new Autocomplete(ctx, {
+    chat: () => ({ sessionId: c.client.sessionId, folder: c.folder, busy: c.model.meta.busy, items: c.model.items.length }),
+    isStaged: (doc) => c.isStaged(doc),
+    log: (l) => {
+      c.log.appendLine(l);
+      // e2e runs mirror the log to a file (scripts/run-vscode-tests.mjs)
+      if (process.env.OMCODE_E2E_LOG) fs.appendFileSync(process.env.OMCODE_E2E_LOG, l + "\n");
+    },
+  });
   // The chat lives in the secondary side bar, which is closed by default: open it once after install.
   if (!ctx.globalState.get<boolean>("omcode.revealedOnce")) {
     void ctx.globalState.update("omcode.revealedOnce", true);
@@ -69,6 +81,7 @@ export function activate(ctx: vscode.ExtensionContext): OmcodeTestApi {
   ctx.subscriptions.push(
     c,
     status,
+    autocomplete,
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, view, { webviewOptions: { retainContextWhenHidden: true } }),
     cmd("omcode.focusChat", () => view.focus()),
     // Ctrl+. from the editor: the selection (if any) goes along as an attachment

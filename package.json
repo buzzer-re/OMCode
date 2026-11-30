@@ -3,7 +3,7 @@
   "displayName": "OMCode",
   "description": "omc (oh-my-c) coding agent in VS Code, with Pair Programming review",
   "publisher": "buzzer-re",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "icon": "media/icon.png",
   "private": true,
   "license": "UNLICENSED",
@@ -92,6 +92,27 @@
           "type": "boolean",
           "default": true,
           "description": "Attach the current date and time and the file open in the editor (path, language, cursor line, selection) to every message sent to omc. Not shown in the chat."
+        },
+        "omcode.autocomplete.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Inline AI autocomplete: when you pause while typing, a hidden fork of the current chat suggests code as ghost text (Tab accepts). Moving around without typing never triggers it."
+        },
+        "omcode.autocomplete.delay": {
+          "type": "number",
+          "default": 1500,
+          "minimum": 200,
+          "description": "Milliseconds of typing pause before autocomplete asks for a suggestion."
+        },
+        "omcode.autocomplete.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model for autocomplete as provider/id (e.g. a faster one); empty uses the chat's model."
+        },
+        "omcode.autocomplete.thinking": {
+          "type": "string",
+          "default": "off",
+          "description": "Thinking level for autocomplete (off keeps suggestions fast); empty keeps the chat's level."
         },
         "omcode.confirmShellCommands": {
           "type": "boolean",
@@ -207,6 +228,11 @@
       {
         "command": "omcode.chatFromEditor",
         "title": "Go to Chat (with Selection)",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.autocomplete.trigger",
+        "title": "Autocomplete Here (with Marked Code)",
         "category": "OMCode"
       },
       {
@@ -525,6 +551,12 @@
         "key": "ctrl+.",
         "mac": "cmd+.",
         "when": "editorTextFocus"
+      },
+      {
+        "command": "omcode.autocomplete.trigger",
+        "key": "ctrl+; ctrl+;",
+        "mac": "cmd+; cmd+;",
+        "when": "editorTextFocus && !editorReadonly"
       },
       {
         "command": "omcode.pair.primary",

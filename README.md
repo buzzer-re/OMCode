@@ -24,6 +24,14 @@ VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **seconda
   - **Providers**: signed-in accounts (log out) and every provider omc can log in to; **Log in** runs `omc login` in a
     terminal and omc restarts afterwards to load the new models.
 - Code is syntax-colored (code blocks, write previews, diffs, shell commands) and command output keeps its ANSI colors.
+- **Autocomplete**: pause while typing (`omcode.autocomplete.delay`, 1.5 s) and the code around the cursor goes to a
+  hidden fork of the current chat, so suggestions know the conversation; the answer appears as ghost text, **Tab**
+  accepts. Only typing triggers it: clicking or moving around cancels. `Cmd+; Cmd+;` (`Ctrl+; Ctrl+;`) asks right away;
+  marked code is sent as the focus ("implement this TODO"). Whether you took a suggestion goes back to the fork with the
+  next request. The fork runs in its own `omc acp --no-tools` process (it cannot run tools or touch files, and never
+  waits for the chat), with thinking off by default (`omcode.autocomplete.thinking`, `omcode.autocomplete.model`); it
+  is re-forked when the chat moves on, never listed or continued, and deleted when replaced. The model is told to
+  answer with one `<completion>` element only; anything else is ignored.
 - **Goal mode** (`/goal <objective>`): omc keeps working on its own, turn after turn, until it verifies the objective is done
   and calls its goal tool (`mcp__omcode_goal`), with the same prompts and rules as omc's TUI: the goal context on every
   prompt, a hidden continuation after each turn, Stop pauses, a continuation without progress pauses, an optional token

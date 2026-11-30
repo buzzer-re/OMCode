@@ -362,6 +362,37 @@ export async function run(): Promise<void> {
       assert.equal(c.model.meta.goal, undefined);
     });
 
+    await step("n. autocomplete: a typing pause asks a hidden fork of the chat; moving around does not", async () => {
+      const reqlog = process.env.OMCODE_E2E_REQLOG!;
+      const auto = () => fs.readFileSync(reqlog, "utf8").trim().split("\n").filter((r) => r.includes("Hidden autocomplete request"));
+      await vscode.workspace.getConfiguration("omcode.autocomplete").update("enabled", true, vscode.ConfigurationTarget.Workspace);
+      fs.writeFileSync(file("ac.c"), "int add(int a, int b) {\n    \n}\n");
+      const ed = await vscode.window.showTextDocument(vscode.Uri.file(file("ac.c")));
+      const items = c.model.items.length;
+
+      // typing then pausing: one request, made in a fork that carries the chat (earlier prompts are in it)
+      ed.selection = new vscode.Selection(1, 4, 1, 4);
+      await ed.edit((e) => e.insert(new vscode.Position(1, 4), "return"));
+      await until("autocomplete request", () => auto().length === 1);
+      const req = auto()[0];
+      assert.match(req, /say:working on it/, "the fork has the chat's history");
+      assert.match(req, /<code>\\nint add\(int a, int b\) \{\\n    return<cursor\/>\\n\}/);
+      assert.doesNotMatch(req, /"tools"\s*:\s*\[\s*\{/, "the shadow session has no tools");
+      const forks = c.hiddenSessions();
+      assert.equal(forks.size, 1);
+      assert.ok(!forks.has(c.client.sessionId!), "the chat itself is not the fork");
+      assert.equal(c.model.items.length, items, "nothing shows up in the chat");
+
+      // typing, then clicking elsewhere before the pause ends: no request
+      await ed.edit((e) => e.insert(new vscode.Position(1, 10), " a"));
+      await new Promise((r) => setTimeout(r, 120));
+      ed.selection = new vscode.Selection(0, 0, 0, 0);
+      await new Promise((r) => setTimeout(r, 900));
+      assert.equal(auto().length, 1, "moving the cursor cancelled the pending completion");
+      await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+      await vscode.workspace.getConfiguration("omcode.autocomplete").update("enabled", false, vscode.ConfigurationTarget.Workspace);
+    });
+
     await step("j. TUI hand-off and back", async () => {
       const id = c.client.sessionId;
       await c.openInTui();

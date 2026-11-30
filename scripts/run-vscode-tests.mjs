@@ -68,6 +68,9 @@ fs.writeFileSync(
       "omcode.pairProgramming.typingSpeed": 25,
       // the mock model reads the scripted command from the whole user text, so the context goes only where a step enables it
       "omcode.editorContext": false,
+      // autocomplete would add its own model requests to every step that types; its step turns it on
+      "omcode.autocomplete.enabled": false,
+      "omcode.autocomplete.delay": 300,
       "files.autoSave": "off",
       "workbench.startupEditor": "none",
       "security.workspace.trust.enabled": false,
