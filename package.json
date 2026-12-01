@@ -562,27 +562,27 @@
         "command": "omcode.pair.primary",
         "key": "ctrl+enter",
         "mac": "cmd+enter",
-        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus && !commentEditorFocused"
       },
       {
         "command": "omcode.pair.objectLine",
         "key": "alt+x",
-        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus && !commentEditorFocused"
       },
       {
         "command": "omcode.pair.rejectInline",
         "key": "alt+r",
-        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus && !commentEditorFocused"
       },
       {
         "command": "omcode.pair.skip",
         "key": "alt+]",
-        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus"
+        "when": "(omcode.proposalActive || omcode.reviewActive) && editorTextFocus && !commentEditorFocused"
       },
       {
         "command": "omcode.pair.rewind",
         "key": "alt+[",
-        "when": "omcode.proposalActive && editorTextFocus"
+        "when": "omcode.proposalActive && editorTextFocus && !commentEditorFocused"
       }
     ]
   }

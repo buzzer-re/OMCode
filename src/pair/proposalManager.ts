@@ -318,7 +318,7 @@ export class ProposalManager {
       const b = st.blocks[0];
       line = st.last ? st.anchorOf(b) + st.last.index : st.anchorOf(b);
     }
-    this.comments().openAt(st.uri, line, "Object to this line");
+    void this.comments().openAt(st.uri, line, "Object to this line");
     return true;
   }
 
@@ -327,7 +327,7 @@ export class ProposalManager {
     const p = this.active;
     if (!p?.stage || !p.block) return false;
     p.stage.pause();
-    this.comments().openAt(p.stage.uri, p.stage.rangeOf(p.block).start.line, `Reject ${p.args.symbol}: why?`);
+    void this.comments().openAt(p.stage.uri, p.stage.rangeOf(p.block).start.line, `Reject ${p.args.symbol}: why?`);
     return true;
   }
 

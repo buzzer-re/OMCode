@@ -18,8 +18,20 @@ export class LineComments implements vscode.Disposable {
     this.controller.options = { prompt: "Tell omc what to change here…", placeHolder: "Object to this line (sent to omc)" };
   }
 
-  /** Opens an empty thread on `line` so the reply box shows up there. */
-  openAt(uri: vscode.Uri, line: number, label = "Object to this line"): void {
+  /**
+   * Opens the reply box on `line` with the keyboard in it, through VS Code's own "Add Comment" (a thread made with
+   * createCommentThread shows its box but leaves the focus in the editor, where the user's words would land in the
+   * staged code). Falls back to an unfocused thread when the file is not in a visible editor.
+   */
+  async openAt(uri: vscode.Uri, line: number, label = "Object to this line"): Promise<void> {
+    this.controller.options = { prompt: "Tell omc what to change here…", placeHolder: `${label} (sent to omc)` };
+    const ed = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === uri.toString());
+    if (ed) {
+      await vscode.window.showTextDocument(ed.document, { viewColumn: ed.viewColumn, preserveFocus: false });
+      ed.selection = new vscode.Selection(line, 0, line, 0);
+      await vscode.commands.executeCommand("workbench.action.addComment");
+      return;
+    }
     const t = this.controller.createCommentThread(uri, new vscode.Range(line, 0, line, 0), []);
     t.label = label;
     t.canReply = true;

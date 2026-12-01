@@ -486,7 +486,7 @@ export class PairGate implements vscode.CodeLensProvider, vscode.Disposable {
       if (b) line = r.stage.rangeOf(b).start.line;
     }
     if (line < 0) return false;
-    this.comments().openAt(r.stage.uri, line, "Why reject this hunk? (sent to omc)");
+    void this.comments().openAt(r.stage.uri, line, "Why reject this hunk?");
     return true;
   }
 
