@@ -53,7 +53,11 @@ export class Follow implements vscode.Disposable {
       .map((h) => new vscode.Range(h.newStart, 0, h.newStart + h.newLines.length - 1, 0));
     this.marks.set(file, ranges);
     const ed = await this.reveal(file, ranges.length ? ranges[0].start.line + 1 : undefined);
-    if (ed) ed.setDecorations(this.deco, ranges);
+    if (!ed) return;
+    // the ranges are the new text's: set on a document still holding the old text, they would ride its reload
+    // and land below the inserted lines
+    await caughtUp(ed.document, newText);
+    if (this.marks.get(file) === ranges) ed.setDecorations(this.deco, ranges);
   }
 
   clearFile(file: string): void {
@@ -70,4 +74,23 @@ export class Follow implements vscode.Disposable {
     this.deco.dispose();
     for (const s of this.subs) s.dispose();
   }
+}
+
+/**
+ * Resolves once `doc` holds `text`: VS Code reloads a file written on disk a moment after the write. Gives up after
+ * `ms` (a file with CRLF line ends never compares equal).
+ */
+function caughtUp(doc: vscode.TextDocument, text: string, ms = 3000): Promise<void> {
+  if (doc.getText() === text) return Promise.resolve();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const done = (): void => {
+    clearTimeout(timer);
+    sub.dispose();
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  const sub = vscode.workspace.onDidChangeTextDocument((e) => {
+    if (e.document === doc && doc.getText() === text) done();
+  });
+  return promise;
 }
