@@ -1,0 +1,151 @@
+# Release: push a tag v<version> (package.json's version, with a "## <version>" section in CHANGELOG.md).
+#
+#   1. check      the tag matches package.json and CHANGELOG.md has its notes
+#   2. ci         the CI workflow on the tag: unit tests on three systems, e2e, the VSIX and SHA256SUMS
+#   3. github     a GitHub release with that VSIX and SHA256SUMS, notes from CHANGELOG.md
+#   4. stores     the same VSIX to the VS Code Marketplace (secret VSCE_PAT) and to Open VSX (secret OVSX_PAT);
+#                 a store whose secret is missing is skipped with a warning
+#
+# A tag with a hyphen (v0.6.0-rc.1) makes a GitHub pre-release and skips the stores.
+# Run it by hand (Actions -> Release -> Run workflow) for a dry run on any branch: steps 1 and 2 only.
+# The stores get the exact file the GitHub release carries. Marketplace publishing uses Microsoft's vsce, pinned
+# (its upload API is not documented); Open VSX is two documented HTTP calls with curl.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - name: Check out (git only)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Tag, version and notes
+        id: v
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            scripts/ci.sh check-tag "$GITHUB_REF_NAME"
+          else
+            scripts/ci.sh check-tag "v$version" # dry run: the version still needs its notes
+          fi
+          case "$version" in *-*) pre=true ;; *) pre=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "## OMCode $version" >> "$GITHUB_STEP_SUMMARY"
+          scripts/ci.sh notes "$version" >> "$GITHUB_STEP_SUMMARY"
+
+  ci:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  github:
+    name: GitHub release
+    needs: [check, ci]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out (git only)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: omcode-vsix
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          scripts/ci.sh notes "$VERSION" > notes.md
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" dist/*.vsix dist/SHA256SUMS --verify-tag \
+            --title "OMCode $VERSION" --notes-file notes.md "${flags[@]}"
+
+  marketplace:
+    name: VS Code Marketplace
+    needs: [check, github]
+    if: needs.check.outputs.prerelease == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: omcode-vsix
+          path: dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+      - name: Publish
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::warning::VSCE_PAT is not set: skipped the VS Code Marketplace"
+            exit 0
+          fi
+          (cd dist && sha256sum -c SHA256SUMS)
+          npx --yes @vscode/vsce@4.1.1 publish --packagePath dist/*.vsix
+
+  openvsx:
+    name: Open VSX
+    needs: [check, github]
+    if: needs.check.outputs.prerelease == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: omcode-vsix
+          path: dist
+      - name: Publish
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::warning::OVSX_PAT is not set: skipped Open VSX"
+            exit 0
+          fi
+          (cd dist && sha256sum -c SHA256SUMS)
+          vsix=$(ls dist/*.vsix)
+          # the namespace (the publisher) has to exist once; afterwards the call answers that it already does
+          curl -sS -X POST -H 'Content-Type: application/json' -d '{"name":"buzzer-re"}' \
+            "https://open-vsx.org/api/-/namespace/create?token=$OVSX_PAT" || true
+          echo
+          code=$(curl -sS -o response.json -w '%{http_code}' -X POST -H 'Content-Type: application/octet-stream' \
+            --data-binary "@$vsix" "https://open-vsx.org/api/-/publish?token=$OVSX_PAT")
+          cat response.json; echo
+          [ "$code" = 201 ] || [ "$code" = 200 ] || { echo "::error::Open VSX answered HTTP $code"; exit 1; }

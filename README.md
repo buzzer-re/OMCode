@@ -1,123 +1,151 @@
 # OMCode
 
-VS Code front end for [omc (oh-my-c)](../ohmyc). The chat lives in the **secondary side bar** (right side) and drives
-`omc acp` over stdio: same agent, same sessions (`~/.omc/agent/sessions/`), same models and config as the omc TUI.
+[![CI](https://github.com/buzzer-re/OMCode/actions/workflows/ci.yml/badge.svg)](https://github.com/buzzer-re/OMCode/actions/workflows/ci.yml)
+[![Release](https://github.com/buzzer-re/OMCode/actions/workflows/release.yml/badge.svg)](https://github.com/buzzer-re/OMCode/actions/workflows/release.yml)
 
-- Continues the newest session of the opened folder (`omcode.autoContinue`), or pick one with **Resume Session…**.
-- Every file omc writes goes through VS Code: the file opens at the changed lines, written lines are highlighted
-  (`omcode.followAgent`; reads and searches never move the editor), and a buffer with unsaved changes is never overwritten (omc is told to wait).
-- Images: paste or drop screenshots into the composer, or use the attach button (a picker with Up and Close buttons:
-  check images across folders, Enter opens the focused folder or attaches the focused image).
-- Plan mode (`Alt+Shift+P`, `/plan`): the plan opens in the Markdown preview with Approve / Refine.
-- `/` completes omc's commands, `@` completes files; **Add Selection to Chat** and **Add File to Chat** in the editor and
-  explorer menus. Attachments reach omc wrapped with their source (`<attachment source="src/a.c:10-20">` + a fenced block).
-- `Ctrl+.` (`Cmd+.` on macOS) in the editor jumps to the chat composer, taking the selection along as an attachment;
-  `Ctrl+.` in the chat jumps back to the editor. In the editor this takes over VS Code's Quick Fix shortcut (Quick Fix
-  stays on the light bulb; rebind either in Keyboard Shortcuts if you prefer). The `{o}` button in the editor toolbar
-  opens the chat too.
-- **Hub** (gauge button in the chat's title bar, `/hub`, `/models`, `/usage`, `/providers`, `/login`, or the context %
-  in the status bar), read from omc's own CLI so it shows what omc sees:
-  - **Models**: every model omc can use, grouped by provider (context window, thinking, image input, $/1M tokens);
-    click one to switch this session, **role** sets omc's `default`/`smol`/`slow`/`plan` model (`omc config set modelRoles`).
-  - **Usage**: this session's context window and cost, plus each subscription's limits (5-hour, weekly, spend caps…) with
-    reset times (`omc usage --json`; ↻ bypasses omc's 5-minute cache).
-  - **Providers**: signed-in accounts (log out) and every provider omc can log in to; **Log in** runs `omc login` in a
-    terminal and omc restarts afterwards to load the new models.
-- Code is syntax-colored (code blocks, write previews, diffs, shell commands) and command output keeps its ANSI colors.
-- **Autocomplete**: pause while typing (`omcode.autocomplete.delay`, 1.5 s) and the code around the cursor goes to a
-  hidden fork of the current chat, so suggestions know the conversation; the answer appears as ghost text, **Tab**
-  accepts. Only typing triggers it: clicking or moving around cancels. `Cmd+; Cmd+;` (`Ctrl+; Ctrl+;`) asks right away;
-  marked code is sent as the focus ("implement this TODO"). Whether you took a suggestion goes back to the fork with the
-  next request. The fork runs in its own `omc acp --no-tools` process (it cannot run tools or touch files, and never
-  waits for the chat), with thinking off by default (`omcode.autocomplete.thinking`, `omcode.autocomplete.model`); it
-  is re-forked when the chat moves on, never listed or continued, and deleted when replaced. The model is told to
-  answer with one `<completion>` element only; anything else is ignored.
-- **Goal mode** (`/goal <objective>`): omc keeps working on its own, turn after turn, until it verifies the objective is done
-  and calls its goal tool (`mcp__omcode_goal`), with the same prompts and rules as omc's TUI: the goal context on every
-  prompt, a hidden continuation after each turn, Stop pauses, a continuation without progress pauses, an optional token
-  budget. A strip above the composer shows status, spend and Pause/Resume/Drop. `/goal show|pause|resume|drop|budget
-  <N|off>|set <objective>`; `/guided-goal [idea]` has the agent shape the goal with you first. omc's ACP server has no
-  goal mode, so OMCode runs this loop itself; the goal is kept per session and comes back paused.
-- The `/` menu lists only what works in VS Code. **Open in omc TUI** hands the session to the real TUI in a terminal
-  for the TUI-only commands (`/tree`, `/branch`, `/settings`, `/loop`, `/btw`, `/context`, `/jobs`, …); closing the
-  terminal or **Reopen here** brings it back.
+OMCode puts the [omc](https://github.com/buzzer-re/Oh-My-C) coding agent inside VS Code. The chat sits in the secondary side bar and talks to `omc acp`, so it is the same agent you run in the terminal, with the same sessions, models, logins and config. OMCode adds the editor around it: the files omc writes open as it writes them, and with Pair Programming on, every change waits for your review in the file where it goes.
+
+![OMCode in VS Code: omc proposes a function, typed into the file with a note on every line](docs/images/overview.png)
+
+[Releases](https://github.com/buzzer-re/OMCode/releases) | [Changelog](CHANGELOG.md) | [omc](https://github.com/buzzer-re/Oh-My-C) | [Issues](https://github.com/buzzer-re/OMCode/issues)
+
+## Install
+
+OMCode runs omc, so install omc first (19.2.1 or newer). Its installer puts the binary in `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/buzzer-re/Oh-My-C/main/install.sh | sh
+```
+
+On Windows, in PowerShell: `irm https://raw.githubusercontent.com/buzzer-re/Oh-My-C/main/install.ps1 | iex`.
+
+Then install the extension. In VS Code, search for OMCode in the Extensions view, or run:
+
+```sh
+code --install-extension buzzer-re.omcode
+```
+
+VSCodium, Cursor, Windsurf and code-server get it from [Open VSX](https://open-vsx.org/extension/buzzer-re/omcode) the same way.
+
+The installer script does the same from the latest GitHub release. It checks the VSIX against the release's `SHA256SUMS` and installs it into desktop VS Code, the VS Code server in `~/.vscode-server` (Remote-SSH, tunnels) and code-server, whichever it finds:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/buzzer-re/OMCode/main/install.sh | bash
+```
+
+Every release also carries the `.vsix` itself, for machines without internet access: `code --install-extension omcode-0.5.0.vsix`.
+
+## Getting started
+
+Open a folder and click the `{o}` button in the editor toolbar, or press Ctrl+Alt+I (Cmd+Alt+I on macOS). The chat opens on the right and continues the newest session of that folder; **Resume Session…** in the chat's title bar picks another one.
+
+If omc already works in your terminal, there is nothing else to set up. Otherwise open the Hub (the gauge button at the top of the chat), go to Providers and click Log in. It runs `omc login` in a terminal, where you can sign in with a subscription you already have or paste an API key, and the models show up when it finishes. If omc is not on your `PATH`, point `omcode.omcPath` at the binary.
 
 ## Pair Programming
 
-`OMCode: Set Pair Programming Level…` (or the `Pair:` status bar item):
+Most of the time you want omc to just write the code. For the code that has to be right, Pair Programming makes it wait for you. Set the level with the `Pair:` item in the status bar or **OMCode: Set Pair Programming Level…**:
 
 | Level | What waits for you |
 |---|---|
-| Off | nothing; omc writes directly |
-| Simple | every write/edit is typed into the file where it goes; approve or reject the whole change (optionally with a comment) |
-| Medium | the same, but every hunk is decided separately (CodeLens on each hunk, inline comments, or the card in the chat); only approved hunks are written |
-| High | omc must first propose each function/type/block (`mcp__omcode_propose`). It is typed live into your file at the line where it goes, one line at a time, with omc's note for each line at the end of the line; the rest of the file dims. Writes made of approved code go through; anything else falls back to hunk review |
+| Off | Nothing. omc writes files directly. |
+| Simple | Every change is typed into the file where it goes, and you approve or reject it as a whole, with an optional comment. |
+| Medium | The same, but you decide every hunk on its own, from the CodeLens above it or from the card in the chat. Only the hunks you approve are written. |
+| High | omc has to propose each function before it writes it. The proposal is typed into your file one line at a time, with omc's reason for each line at the end of the line, and the rest of the file dims. Code you approved is written without another review. |
 
-**Live coding.** Proposed code is typed into the real editor buffer and never saved: when you decide, the buffer is
-reverted and only the approved result reaches disk (through omc's own write). Removed lines stay visible, struck
-through, above their replacement. While something is staged, `files.autoSave` is switched off and restored afterwards;
-a file with unsaved changes of yours is never used (the proposal is shown in the chat only, and writes to it wait).
+|![A revised proposal in Pair High: the bounds check added after an objection glows as changed](docs/images/pair-high.png)|
+|:--:|
+|Pair High, revision 2. The first proposal copied a caller's path into a 108-byte `sun_path` without checking its length. One Alt+X on that line, a sentence about why, and the revision adds the check. The changed lines glow.|
 
-| Key (in the editor, while staged) | |
+The proposed code goes into the real editor buffer but is never saved. When you decide, the buffer goes back to what it was and only the approved result reaches the disk, through omc's own write. You can also change the typed code yourself and approve that; omc is told to write your version. If you have unsaved changes in a file, OMCode leaves that buffer alone: the proposal shows only in the chat and the write waits.
+
+| Key (in the editor, while something waits for you) | |
 |---|---|
-| `Ctrl+Enter` | approve (High) / approve or submit the review |
-| `Alt+X` | object to the current line: an inline comment opens on it; what you type goes back to omc with the line quoted |
-| `Alt+R` | reject with feedback (inline comment at the top of the change) |
-| `Alt+]` / `Alt+[` | skip the typing / rewind and type it again |
+| Ctrl+Enter | approve, or submit the review |
+| Alt+X | object to the current line; what you type goes back to omc with the line quoted |
+| Alt+R | reject with a comment |
+| Alt+] / Alt+[ | skip the typing / rewind and type it again |
 
-Edit in place: change the typed code directly in the editor (or **Edit in file** in the chat) and approve; omc is told
-to write your version. The transcript keeps one compact entry per proposal (`◆ div() proposal · waiting for you`); the
-**Now playing** dock above the composer shows LIVE / PAUSED / YOUR TURN, progress, ⏮ ⏯ ⏭, 1x/3x speed, the current
-line's note and the decisions, and the status bar mirrors that note while omc types. A pending review gets a
-"Waiting for you in file:line →" pill that jumps to it. Rejections and comments go back to the model as the tool's
-error, so it redoes the change; a revised proposal
-of the same function shows `rev N` and the lines that changed glow. With any level on, every shell command asks first,
-and the tools that write files without going through VS Code (subagents, `ast_edit`, LSP code actions, `eval`, `debug`)
-are denied.
+|![Pair Medium: five hunks approved, hunk 6 waiting, with its CodeLens in the editor](docs/images/pair-medium.png)|
+|:--:|
+|Pair Medium. Each hunk has its own Approve, Reject and comment. A rejected hunk's comment goes back to omc, which answers with a new hunk.|
+
+A rejection or a comment reaches the model as the tool's error, so it redoes that part. With any level on, every shell command asks first, and the tools that would write files behind VS Code's back (subagents, `ast_edit`, LSP code actions, `eval`, `debug`) are turned off.
+
+## Goal mode and long tasks
+
+`/goal <objective>` keeps omc working turn after turn until it has checked that the objective is met, for example `/goal make passes and ./test.sh proves a round trip`. A strip above the composer shows the goal, the tokens it used and Pause, Resume and Drop. A turn that makes no progress pauses the goal, and `/goal budget <N>` caps what it may spend. `/guided-goal` has omc shape the objective with you first.
+
+With Pair Programming off, you can also hand omc a whole task in one message. It keeps its own todo list, reads what it needs, writes the code, runs the build and the tests, fixes what broke and commits when you asked it to. The editor follows every file it writes, and **Review** at the end of the turn opens everything the turn changed as one diff.
+
+| ![A goal checked and complete: make and ./test.sh pass](docs/images/goal.png) | ![omc's todo list checked off after a build, a fix, the tests and a commit](docs/images/agent.png) |
+|:--:|:--:|
+| The goal ends only after `make` and `./test.sh` pass | One request: a todo list, a failed build fixed, the tests, a commit |
+
+Plan mode (Alt+Shift+P or `/plan`) keeps omc read-only while it writes a plan. The plan opens in the Markdown preview next to your code, with Approve and Refine.
+
+## Autocomplete
+
+Stop typing for a moment and OMCode sends the code around the cursor to a hidden fork of the current chat. The suggestion appears as ghost text and Tab takes it. Because the fork has read the conversation, it knows the function you and omc wrote ten minutes ago.
+
+|![Ghost text completing case A_UNIX: with the function from earlier in the chat](docs/images/autocomplete.png)|
+|:--:|
+|`open_unix_connect()` came from earlier in the chat; the suggestion already knows it|
+
+Only typing triggers it, so clicking around or moving the cursor never asks for a suggestion. Ctrl+; Ctrl+; (Cmd+; Cmd+; on macOS) asks right away, and marked code is sent as the thing to do ("implement this TODO"). The fork runs in its own `omc acp --no-tools` process: it cannot run tools or touch files, and it never makes the chat wait. Thinking is off for it by default, and `omcode.autocomplete.model` can point it at a faster model.
+
+## Everything else
+
+A file omc writes opens at the changed lines, and they stay highlighted for a moment. Reads and searches never move the editor, and a buffer with unsaved changes is never overwritten: omc is told to wait.
+
+Ctrl+. (Cmd+. on macOS) jumps from the editor to the chat with the selection attached, and back. **Add Selection to Chat** and **Add File to Chat** are in the editor and explorer menus, `@` completes files and `/` completes commands. Every message also carries the file open in the editor and the cursor line; `omcode.editorContext` turns that off. You can paste or drop screenshots into the composer too.
+
+The Hub lists every model omc can use (context window, thinking, image input, price per million tokens), this session's usage, your subscriptions' limits and the providers you are logged in to. It reads all of it from omc's own CLI, so it shows what omc sees. Clicking a model switches the session, and **role** sets omc's `default`, `smol`, `slow` or `plan` model.
+
+**Open in omc TUI** hands the session to the real TUI for the commands only it has (`/tree`, `/branch`, `/settings` and the rest). Close the terminal or click **Reopen here** to bring it back.
+
+|![The Hub: the session's model and thinking level on top, every model omc knows below](docs/images/hub.png)|
+|:--:|
+|The Hub|
 
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
-| `omcode.omcPath` | `omc` | omc binary (19.2.1 or newer) |
+| `omcode.omcPath` | `omc` | the omc binary (19.2.1 or newer) |
 | `omcode.extraArgs` | `[]` | extra flags for `omc acp` and the TUI hand-off, e.g. `["--model", "opus"]` |
-| `omcode.agentDir` | `""` | passed as `OMC_CODING_AGENT_DIR` |
+| `omcode.agentDir` | `""` | passed to omc as `OMC_CODING_AGENT_DIR` |
 | `omcode.autoContinue` | `true` | open the folder's newest session on start |
-| `omcode.followAgent` | `true` | open files omc writes and highlight the written lines (reads never move the editor) |
-| `omcode.editorContext` | `true` | attach the date/time and the file open in the editor (path, language, cursor line, selection, unsaved) to every message; sent as a `<system-reminder>` block, hidden in the chat |
-| `omcode.autocomplete.enabled` | `true` | ghost-text suggestions from a hidden fork of the chat after a typing pause |
-| `omcode.autocomplete.delay` | `1500` | typing pause (ms) before asking |
-| `omcode.autocomplete.model` | `""` | `provider/id` for suggestions (empty: the chat's model) |
-| `omcode.autocomplete.thinking` | `off` | thinking level for suggestions (empty: the chat's) |
+| `omcode.followAgent` | `true` | open the files omc writes and highlight the written lines |
+| `omcode.editorContext` | `true` | send the date and time and the open file (path, language, cursor line, selection) with every message, hidden in the chat |
+| `omcode.autocomplete.enabled` | `true` | ghost-text suggestions after a typing pause |
+| `omcode.autocomplete.delay` | `1500` | the typing pause in milliseconds |
+| `omcode.autocomplete.model` | `""` | `provider/id` for suggestions; empty uses the chat's model |
+| `omcode.autocomplete.thinking` | `off` | thinking level for suggestions; empty uses the chat's |
 | `omcode.confirmShellCommands` | `false` | ask before shell commands when Pair Programming is off |
-| `omcode.pairProgramming.level` | `off` | `off`, `simple`, `medium`, `high` |
-| `omcode.pairProgramming.typingSpeed` | `4` | lines per second for live typing; `0` shows everything at once |
+| `omcode.pairProgramming.level` | `off` | `off`, `simple`, `medium` or `high` |
+| `omcode.pairProgramming.typingSpeed` | `4` | lines per second for the live typing; `0` shows everything at once |
 | `omcode.pairProgramming.dimFile` | `true` | dim the rest of the file while a proposal is typed |
 | `omcode.trace` | `false` | log every ACP frame to the OMCode output channel |
 
 ## Building
 
-No package manager is needed or used. The four dev dependencies (`typescript`, `@types/vscode`, `@types/node`,
-`undici-types`) are pinned to exact versions and sha512 integrities in `scripts/verify-deps.mjs`; the extension has no
-runtime dependencies.
+You need Node.js 22 or newer and make. There is no package manager involved: the four dev dependencies (`typescript`, `@types/vscode`, `@types/node`, `undici-types`) are pinned to exact versions and sha512 integrities in `scripts/verify-deps.mjs`, `make deps` downloads them from registry.npmjs.org and checks them, and the extension has no runtime dependencies.
 
 ```sh
-make deps       # fetch the pinned tarballs from registry.npmjs.org, check integrity, unpack (no install scripts)
-make            # verify-deps + tsc (extension and webview)
-make test       # unit tests (node --test)
-make e2e        # real omc + ohmyc's mock model in a headless VS Code under Xvfb (OHMYC_DIR, OMC_BIN, VSCODE_BIN)
-make vsix       # dist/omcode-<version>.vsix, packaged from an allowlist without vsce
+git clone https://github.com/buzzer-re/OMCode && cd OMCode
+make deps       # fetch the pinned dev dependencies
+make test       # compile, then the unit tests
+make e2e        # real omc and ohmyc's mock model in a headless VS Code under Xvfb (OHMYC_DIR, OMC_BIN, VSCODE_BIN)
+make vsix       # dist/omcode-<version>.vsix, packaged without vsce
 make install    # make vsix, then ./install.sh --from dist/omcode-<version>.vsix
 ```
 
-`./install.sh` installs into every target present on the machine: desktop VS Code (`code`), the VS Code server in
-`~/.vscode-server` (Remote-SSH, tunnels, `code serve-web`; `$VSCODE_AGENT_FOLDER` overrides) and coder's
-`code-server`. Without arguments it builds from source first; `--from dist` installs the newest
-`dist/omcode-*.vsix` as is (no node needed); `--from FILE.vsix` installs that file.
+`./install.sh` from a clone builds first. `--from dist` installs the newest `dist/omcode-*.vsix` as it is, `--from FILE.vsix` installs that file and `--from release` downloads the latest release.
 
-```sh
-./install.sh               # build, then install everywhere
-./install.sh --from dist   # install the already built VSIX
+### Releasing
 
-`OMCODE_E2E_VISUAL=1 OMCODE_E2E_KEEP=1 make e2e` instead walks the chat through its main states and saves screenshots
-in the kept temp dir (`shots/`). `npm ci --ignore-scripts` also works where npm exists (the lockfile matches the pins).
+CI runs the unit tests on Linux, macOS and Windows, and the end-to-end suite on Linux against a pinned omc release (`scripts/ci.sh` does every step, so you can run them locally too). To release, set the version in `package.json`, add a `## <version>` section to `CHANGELOG.md` and push a tag `v<version>`. The release workflow runs CI on the tag, creates the GitHub release with the VSIX and `SHA256SUMS`, and publishes the same file to the VS Code Marketplace and Open VSX when the `VSCE_PAT` and `OVSX_PAT` secrets are set.
+
+## License
+
+[MIT](LICENSE)

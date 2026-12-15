@@ -1,10 +1,20 @@
-// Builds omcode-<version>.vsix (a ZIP) from an allowlist of files, without vsce.
+// Builds omcode-<version>.vsix (a ZIP) from an allowlist of files, without vsce. The manifest carries what the
+// VS Code Marketplace and Open VSX read from a vsce-built package: keywords, repository links, the license and the
+// changelog. Relative links and images in README.md and CHANGELOG.md become absolute GitHub URLs at the release tag,
+// since the docs and screenshots they point to are not in the package.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+const repo = String(pkg.repository?.url ?? pkg.repository ?? "").match(/github\.com[/:]([^/]+\/[^/.]+)/)?.[1];
+if (!repo) {
+  console.error("package.json needs repository.url on github.com (README links are made absolute against it)");
+  process.exit(1);
+}
+const tag = `v${pkg.version}`;
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -18,18 +28,40 @@ function walk(rel, filter = () => true) {
   return out;
 }
 
+// LICENSE has no extension; like vsce, it is packaged as LICENSE.txt so it gets a content type
+const PACKAGED_AS = { LICENSE: "LICENSE.txt" };
 const files = [
   "package.json",
   "README.md",
+  "CHANGELOG.md",
+  "LICENSE",
   ...walk("out/src", (f) => !f.endsWith(".map")),
   ...walk("media", (f) => !f.endsWith(".map")),
 ];
-for (const f of ["package.json", "README.md", "out/src/extension.js", "media/out/webview/main.js", "media/chat.css", "media/omcode.svg"]) {
-  if (!files.includes(f)) {
+for (const f of files.slice(0, 4).concat(["out/src/extension.js", "media/out/webview/main.js", "media/chat.css", "media/omcode.svg"])) {
+  if (!fs.existsSync(path.join(root, f))) {
     console.error(`missing ${f} (run make compile first)`);
     process.exit(1);
   }
 }
+const packaged = (f) => PACKAGED_AS[f] ?? f;
+
+// ](target) and src="target" that are relative: images to raw files, links to the blob view, both at the tag
+function absolutize(md) {
+  const rel = (t) => !/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(t);
+  const url = (t, image) => {
+    const p = t.replace(/^\.\//, "");
+    return image ? `https://raw.githubusercontent.com/${repo}/${tag}/${p}` : `https://github.com/${repo}/blob/${tag}/${p}`;
+  };
+  return md
+    .replace(/(!?)\[([^\]\n]*)\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g, (m, bang, text, t, title) =>
+      rel(t) ? `${bang}[${text}](${url(t, bang === "!")}${title})` : m)
+    .replace(/(<img\b[^>]*?\bsrc=")([^"]+)"/g, (m, pre, t) => (rel(t) ? `${pre}${url(t, true)}"` : m));
+}
+const read = (f) => {
+  const data = fs.readFileSync(path.join(root, f));
+  return f === "README.md" || f === "CHANGELOG.md" ? Buffer.from(absolutize(data.toString("utf8"))) : data;
+};
 
 const MIME = {
   json: "application/json",
@@ -42,7 +74,7 @@ const MIME = {
   xml: "text/xml",
   vsixmanifest: "text/xml",
 };
-const exts = new Set(files.map((f) => path.extname(f).slice(1)).filter(Boolean));
+const exts = new Set(files.map((f) => path.extname(packaged(f)).slice(1)).filter(Boolean));
 exts.add("vsixmanifest");
 exts.add("xml");
 for (const e of exts) if (!MIME[e]) {
@@ -60,16 +92,26 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
     <Identity Language="en-US" Id="${esc(pkg.name)}" Version="${esc(pkg.version)}" Publisher="${esc(pkg.publisher)}"/>
     <DisplayName>${esc(pkg.displayName)}</DisplayName>
     <Description xml:space="preserve">${esc(pkg.description)}</Description>
-    <Tags></Tags>
+    <Tags>${esc((pkg.keywords ?? []).join(","))}</Tags>
     <Categories>${esc(pkg.categories.join(","))}</Categories>
-    <GalleryFlags>Public</GalleryFlags>${pkg.icon ? `\n    <Icon>extension/${esc(pkg.icon)}</Icon>` : ""}
+    <GalleryFlags>Public</GalleryFlags>
     <Properties>
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${esc(pkg.engines.vscode)}"/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="${esc(pkg.extensionKind.join(","))}"/>
       <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value=""/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Source" Value="https://github.com/${esc(repo)}.git"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Getting Started" Value="https://github.com/${esc(repo)}.git"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.GitHub" Value="https://github.com/${esc(repo)}.git"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Support" Value="${esc(pkg.bugs?.url ?? `https://github.com/${repo}/issues`)}"/>
+      <Property Id="Microsoft.VisualStudio.Services.Links.Learn" Value="${esc(pkg.homepage ?? `https://github.com/${repo}#readme`)}"/>${pkg.galleryBanner?.color ? `
+      <Property Id="Microsoft.VisualStudio.Services.Branding.Color" Value="${esc(pkg.galleryBanner.color)}"/>` : ""}${pkg.galleryBanner?.theme ? `
+      <Property Id="Microsoft.VisualStudio.Services.Branding.Theme" Value="${esc(pkg.galleryBanner.theme)}"/>` : ""}
+      <Property Id="Microsoft.VisualStudio.Services.GitHubFlavoredMarkdown" Value="true"/>
+      <Property Id="Microsoft.VisualStudio.Services.Content.Pricing" Value="Free"/>
     </Properties>
+    <License>extension/LICENSE.txt</License>${pkg.icon ? `\n    <Icon>extension/${esc(pkg.icon)}</Icon>` : ""}
   </Metadata>
   <Installation>
     <InstallationTarget Id="Microsoft.VisualStudio.Code"/>
@@ -77,7 +119,9 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
   <Dependencies/>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
-    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>${pkg.icon ? `\n    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${esc(pkg.icon)}" Addressable="true"/>` : ""}
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/CHANGELOG.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>${pkg.icon ? `\n    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${esc(pkg.icon)}" Addressable="true"/>` : ""}
   </Assets>
 </PackageManifest>
 `;
@@ -96,7 +140,7 @@ function crc32(buf) {
 const entries = [
   { name: "[Content_Types].xml", data: Buffer.from(contentTypes) },
   { name: "extension.vsixmanifest", data: Buffer.from(manifest) },
-  ...files.map((f) => ({ name: `extension/${f}`, data: fs.readFileSync(path.join(root, f)) })),
+  ...files.map((f) => ({ name: `extension/${packaged(f)}`, data: read(f) })),
 ];
 
 // fixed DOS timestamp (1980-01-01 00:00) so archives are reproducible

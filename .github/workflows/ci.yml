@@ -1,0 +1,108 @@
+# Build and test every push to main and every pull request; the release workflow runs the same jobs on its tag.
+# Unit tests run on Linux, macOS and Windows. The end-to-end suite runs on Linux: the real omc release and ohmyc's
+# mock model in a headless VS Code under Xvfb (scripts/ci.sh e2e-setup pins both). The packaged VSIX and its
+# SHA256SUMS are kept as the run's artifact, so any build can be tried before a release.
+# Supply chain: the code is checked out with plain git and scripts/ci.sh does every step. The dev dependencies are
+# fetched by scripts/fetch-deps.mjs against pinned sha512 integrities, no package manager runs. The only actions
+# are GitHub's own, pinned to a commit.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out (git only)
+        env:
+          TOKEN: ${{ github.token }}
+        run: &checkout |
+          git init -q .
+          git config core.autocrlf false
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+      - name: Dependencies (pinned, integrity-checked)
+        run: scripts/ci.sh deps
+      - name: Compile and unit tests
+        run: scripts/ci.sh test
+
+  e2e:
+    name: e2e (real omc, headless VS Code)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out (git only)
+        env:
+          TOKEN: ${{ github.token }}
+        run: *checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+      - name: Dependencies
+        run: scripts/ci.sh deps && scripts/ci.sh test
+      - name: omc, mock model, VS Code, Xvfb
+        run: scripts/ci.sh e2e-setup
+      - name: End-to-end
+        env:
+          OMCODE_E2E_KEEP: '1' # the temp dir stays: logs, the mock's request log, VS Code's profile
+        run: |
+          export TMPDIR="$RUNNER_TEMP/omcode-e2e"
+          mkdir -p "$TMPDIR"
+          scripts/ci.sh e2e
+      - name: Keep the e2e temp dir (failed run)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-tmp
+          path: ${{ runner.temp }}/omcode-e2e/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  package:
+    name: package
+    needs: [test, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out (git only)
+        env:
+          TOKEN: ${{ github.token }}
+        run: *checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+      - name: Build
+        run: scripts/ci.sh deps && scripts/ci.sh test
+      - name: VSIX and SHA256SUMS
+        run: scripts/ci.sh package
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omcode-vsix
+          path: dist/
+          retention-days: 30

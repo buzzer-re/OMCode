@@ -1,12 +1,36 @@
 {
   "name": "omcode",
   "displayName": "OMCode",
-  "description": "omc (oh-my-c) coding agent in VS Code, with Pair Programming review",
+  "description": "The omc coding agent in VS Code: chat, Pair Programming review, goal mode and autocomplete",
   "publisher": "buzzer-re",
   "version": "0.5.0",
   "icon": "media/icon.png",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/buzzer-re/OMCode.git"
+  },
+  "homepage": "https://github.com/buzzer-re/OMCode#readme",
+  "bugs": {
+    "url": "https://github.com/buzzer-re/OMCode/issues"
+  },
+  "keywords": [
+    "omc",
+    "oh-my-c",
+    "agent",
+    "coding agent",
+    "pair programming",
+    "code review",
+    "autocomplete",
+    "acp",
+    "claude",
+    "llm"
+  ],
+  "galleryBanner": {
+    "color": "#0d1117",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.106.0",
     "node": ">=22"
@@ -14,7 +38,7 @@
   "main": "./out/src/extension.js",
   "categories": [
     "AI",
-    "Programming Languages"
+    "Chat"
   ],
   "extensionKind": [
     "workspace"

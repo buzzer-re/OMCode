@@ -4,3 +4,4 @@ media/out/
 *.vsix
 dist/
 .vscode-test/
+*.profraw

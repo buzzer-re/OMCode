@@ -10,8 +10,9 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ohmyc = path.resolve(process.env.OHMYC_DIR ?? path.join(root, "..", "ohmyc"));
 const omcBin = path.resolve(process.env.OMC_BIN ?? path.join(ohmyc, "build", "omc"));
 const vscodeBin = process.env.VSCODE_BIN ?? "/usr/share/code/code";
