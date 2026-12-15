@@ -17,7 +17,8 @@ test("bucket under HOME, HOME itself, TMPDIR, TMPDIR itself, elsewhere", () => {
   assert.equal(bucketFor(home, home, tmp), "-");
   assert.equal(bucketFor(path.join(tmp, "a", "b"), home, tmp), "-tmp-a-b");
   assert.equal(bucketFor(tmp, home, tmp), "-tmp");
-  assert.equal(bucketFor("/opt/x", home, tmp), "--opt-x--");
+  if (process.platform === "win32") assert.equal(bucketFor("Q:\\no\\such", home, tmp), "--Q--no-such--");
+  else assert.equal(bucketFor("/opt/x", home, tmp), "--opt-x--");
 });
 
 test("bucket resolves symlinks before deciding", () => {

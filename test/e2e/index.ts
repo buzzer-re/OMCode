@@ -214,6 +214,8 @@ export async function run(): Promise<void> {
       await withTimeout("proposal", api.whenProposal());
       const doc = await until("s.c staged", () => !!c.proposals.stage).then(() => c.proposals.stage!.doc);
       await until("typed", () => doc.getText().includes("return 3"));
+      // the stage maps buffer lines to proposal lines on its change event, a tick after the text lands
+      await until("stage mapped", () => c.proposals.stage?.lineAt(2)?.kind === "new");
       c.proposals.onComment(doc.uri, 2, "should return 2");
       await withTimeout("send", sent);
       await idle("objection");

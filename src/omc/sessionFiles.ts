@@ -7,31 +7,41 @@ export function agentDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.OMC_CODING_AGENT_DIR || env.PI_CODING_AGENT_DIR || path.join(os.homedir(), ".omc", "agent");
 }
 
-function realpathOr(p: string): string {
+const win = process.platform === "win32";
+
+/** omc's canonical form of a path: resolved, `\\?\` prefix dropped, `/` separators on Windows; undefined when it
+ * cannot be resolved. */
+function canonical(p: string): string | undefined {
+  let r: string;
   try {
-    return fs.realpathSync(p);
+    r = fs.realpathSync(p);
   } catch {
-    return path.resolve(p);
+    return undefined;
   }
+  return win ? r.replace(/^\\\\\?\\(UNC\\)?/, (_m, unc) => (unc ? "\\\\" : "")).replace(/\\/g, "/") : r;
 }
 
 const sep = (s: string) => s.replace(/[/\\:]/g, "-");
 
+/** The part of `p` under `root` ("" for root itself), or undefined; names compare without case on Windows. */
+function relWithin(root: string, p: string): string | undefined {
+  const r = root.replace(/(.)\/+$/, "$1");
+  const head = p.slice(0, r.length);
+  if (win ? head.toLowerCase() !== r.toLowerCase() : head !== r) return undefined;
+  if (p.length === r.length) return "";
+  return p[r.length] === "/" ? p.slice(r.length + 1) : undefined;
+}
+
 /** Session bucket directory name for a working directory, as omc's session_dir_for_cwd computes it. */
 export function bucketFor(cwd: string, home: string = os.homedir(), tmp: string = process.env.TMPDIR || "/tmp"): string {
-  const real = realpathOr(cwd);
-  const h = realpathOr(home);
-  const t = realpathOr(tmp);
-  const under = (base: string) => real === base || real.startsWith(base.endsWith("/") ? base : base + "/");
-  if (under(t)) {
-    const rel = real === t ? "" : real.slice(t.length + (t.endsWith("/") ? 0 : 1));
-    return rel ? `-tmp-${sep(rel)}` : "-tmp";
-  }
-  if (under(h)) {
-    const rel = real === h ? "" : real.slice(h.length + (h.endsWith("/") ? 0 : 1));
-    return `-${sep(rel)}`;
-  }
-  return `--${sep(real.replace(/^\/+/, ""))}--`;
+  const real = canonical(cwd) ?? (win ? path.resolve(cwd).replace(/\\/g, "/") : path.resolve(cwd));
+  const t = canonical(tmp);
+  const h = canonical(home);
+  const inTmp = t === undefined ? undefined : relWithin(t, real);
+  if (inTmp !== undefined) return inTmp ? `-tmp-${sep(inTmp)}` : "-tmp";
+  const inHome = h === undefined ? undefined : relWithin(h, real);
+  if (inHome !== undefined) return `-${sep(inHome)}`;
+  return `--${sep(real.startsWith("/") ? real.slice(1) : real)}--`;
 }
 
 /** Absolute path of `<agentDir>/sessions/<bucket>/<ts>_<sessionId>.jsonl`, if it exists. */
