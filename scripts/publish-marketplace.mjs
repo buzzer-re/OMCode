@@ -66,9 +66,10 @@ if (!file) die("usage: publish-marketplace.mjs <file.vsix>");
 if (path.basename(file) !== `${name}-${version}.vsix`) die(`${file} is not ${name}-${version}.vsix`);
 const vsix = fs.readFileSync(file);
 
+const token = await credential().catch((e) => die(e.message));
 const headers = {
   Accept: "application/json;api-version=7.2-preview.2",
-  Authorization: `Basic ${Buffer.from(`OAuth:${await credential()}`).toString("base64")}`,
+  Authorization: `Basic ${Buffer.from(`OAuth:${token}`).toString("base64")}`,
 };
 const extension = `${gallery}/publishers/${publisher}/extensions/${name}`;
 

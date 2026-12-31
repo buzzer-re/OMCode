@@ -2,7 +2,7 @@
 // sides (src/ and webview/), so it must never contain runtime code.
 
 export type PairLevel = "off" | "simple" | "medium" | "high";
-export type Connection = "starting" | "ready" | "crashed" | "tui" | "nofolder" | "stopped";
+export type Connection = "starting" | "ready" | "crashed" | "tui" | "nofolder" | "noomc" | "stopped";
 
 export interface ConfigOptionView {
   id: string;

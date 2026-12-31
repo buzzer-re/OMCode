@@ -32,6 +32,21 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   await vscode.commands.executeCommand("omcode.focusChat");
   while (c.model.meta.connection !== "ready") await pause(50);
   await api.whenIdle();
+
+  // no omc on the machine: the download, and the download failing (its folder cannot be created)
+  const cfg = vscode.workspace.getConfiguration("omcode");
+  const { omcPath, env } = { omcPath: cfg.get("omcPath"), env: { HOME: process.env.HOME, PATH: process.env.PATH } };
+  await c.client.stop();
+  await cfg.update("omcPath", undefined, vscode.ConfigurationTarget.Workspace);
+  Object.assign(process.env, { HOME: "/dev/null", PATH: "/usr/bin:/bin" });
+  const setup = c.ensureStarted("new");
+  await shot("00-omc-setup");
+  await setup;
+  await shot("00b-omc-setup-failed");
+  Object.assign(process.env, env);
+  await cfg.update("omcPath", omcPath, vscode.ConfigurationTarget.Workspace);
+  await c.ensureStarted("new");
+  await api.whenIdle();
   await shot("01-empty");
 
   await api.send("md:basic");

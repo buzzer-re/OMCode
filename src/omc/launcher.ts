@@ -53,15 +53,21 @@ export function versionLess(a: string, b: string): boolean {
   return false;
 }
 
-/** The omc release OMCode is tested against; install.sh pins the same one (scripts/ci.sh test checks they agree). */
+/** The omc release OMCode is tested against and installs (install.ts); install.sh pins the same one. */
 export const MIN_OMC_VERSION = "19.9.0";
 
-/** The omc to run for the `omcode.omcPath` setting. The default `omc` falls back to ~/.local/bin, where omc's installer
- *  and ours put it: a VS Code started from the Dock or a launcher often has no such directory on its PATH. */
+/** Where omc's own installer puts omc, and ours too. */
+export function omcInstallPath(home: string = os.homedir()): string {
+  if (process.platform !== "win32") return path.join(home, ".local", "bin", "omc");
+  return path.join(process.env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "Programs", "omc", "omc.exe");
+}
+
+/** The omc to run for the `omcode.omcPath` setting. The default `omc` falls back to where the installers put it: a
+ *  VS Code started from the Dock or a launcher often has no such directory on its PATH. */
 export function resolveOmc(setting: string, home: string = os.homedir()): string {
   if (setting !== "omc" || resolveOnPath(setting)) return setting;
-  const local = path.join(home, ".local", "bin", process.platform === "win32" ? "omc.exe" : "omc");
-  return fs.existsSync(local) ? local : setting;
+  const installed = omcInstallPath(home);
+  return fs.existsSync(installed) ? installed : setting;
 }
 
 /** Absolute path of a command as the spawn would find it (PATH lookup for bare names). */

@@ -274,7 +274,14 @@ function renderBanner(m: Meta): boolean {
   let content: HTMLElement[] = [];
   switch (m.connection) {
     case "starting":
-      content = [h("div", "banner-text", spinner(), " Starting omc…")];
+      content = [h("div", "banner-text", spinner(), ` ${m.connectionDetail ?? "Starting omc…"}`)];
+      break;
+    case "noomc":
+      content = [
+        h("div", "banner-text err", "Could not set up omc"),
+        h("pre", "banner-detail", m.connectionDetail ?? ""),
+        actions(btn("Try Again", "primary", () => command("omcode.restart")), btn("Show Log", "secondary", () => command("omcode.showLog"))),
+      ];
       break;
     case "nofolder":
       content = [h("div", "banner-text", "Open a folder to use OMCode."), actions(btn("Open Folder", "primary", () => command("vscode.openFolder")))];

@@ -457,6 +457,26 @@ export async function run(): Promise<void> {
       assert.equal(c.client.sessionId, id);
     });
 
+    await step("q. no omc on the machine: OMCode downloads it and starts", async () => {
+      const cfg = vscode.workspace.getConfiguration("omcode");
+      const home = path.join(path.dirname(work), "newhome");
+      await c.client.stop();
+      await cfg.update("omcPath", undefined, vscode.ConfigurationTarget.Workspace);
+      Object.assign(process.env, { HOME: home, PATH: "/usr/bin:/bin" });
+      const seen = new Set<string>();
+      const started = c.ensureStarted("new");
+      await until("the download shown", () => {
+        if (c.model.meta.connectionDetail) seen.add(c.model.meta.connectionDetail);
+        return c.model.meta.connection === "ready";
+      }, 120_000);
+      assert.equal(await started, true);
+      assert.ok([...seen].some((s) => /^Setting up omc \d/.test(s)), [...seen].join());
+      assert.deepEqual(fs.readdirSync(path.join(home, ".local", "bin")), ["omc"]);
+      await withTimeout("send", api.send("say:from a new omc"));
+      await idle("new omc");
+      assert.match(lastText(), /from a new omc/);
+    });
+
     log(`all ${results.length} steps passed`);
   } catch (e) {
     log(`FAILED after [${results.join(", ")}]: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);

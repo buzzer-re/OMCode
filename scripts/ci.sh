@@ -3,6 +3,7 @@
 #
 #   scripts/ci.sh deps                 fetch the pinned dev dependencies (scripts/fetch-deps.mjs)
 #   scripts/ci.sh test                 verify the pins, compile the extension and the webview, run the unit tests
+#   scripts/ci.sh plugin-omc           the omc download the extension does itself, into a temporary directory
 #   scripts/ci.sh installer            install.sh in a throwaway HOME: downloads omc, reuses it, installs dist's VSIX
 #   scripts/ci.sh e2e-setup            Linux: omc, ohmyc's mock model and VS Code into $E2E_DIR, Xvfb from apt
 #   scripts/ci.sh e2e                  the end-to-end suite against them (scripts/run-vscode-tests.mjs)
@@ -10,8 +11,8 @@
 #   scripts/ci.sh check-tag <tag>      the tag is v<package.json version> and CHANGELOG.md has that version
 #   scripts/ci.sh notes <version>      the CHANGELOG.md section of that version, for the release page
 #
-# Everything downloaded is pinned by hash: omc in install.sh, the rest here, the dev dependencies in
-# scripts/fetch-deps.mjs. Bump them after trying a new one.
+# Everything downloaded is pinned by hash: omc in install.sh and src/omc/install.ts, the rest here, the dev
+# dependencies in scripts/fetch-deps.mjs. Bump them after trying a new one.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -50,10 +51,26 @@ cmd_deps() {
 cmd_test() {
   grep -q "^export const MIN_OMC_VERSION = \"$OMC_VERSION\";" src/omc/launcher.ts ||
     die "MIN_OMC_VERSION in src/omc/launcher.ts is not install.sh's OMC_VERSION ($OMC_VERSION)"
+  local target hash
+  while IFS='=' read -r target hash; do
+    grep -qF "\"${target/_/-}.tar.gz\": \"$hash\"" src/omc/install.ts || die "src/omc/install.ts does not pin install.sh's hash for $target"
+  done < <(sed -n 's/^OMC_SHA256_//p' install.sh)
   node scripts/verify-deps.mjs
   node node_modules/typescript/bin/tsc -p tsconfig.json
   node node_modules/typescript/bin/tsc -p webview/tsconfig.json
   node --test "out/test/unit/**/*.test.js"
+}
+
+cmd_plugin_omc() {
+  node -e '
+    const fs = require("fs"), os = require("os"), path = require("path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omcode-omc-"));
+    const dest = path.join(dir, "bin", process.platform === "win32" ? "omc.exe" : "omc");
+    require("./out/src/omc/install.js").installOmc(undefined, dest)
+      .then((f) => console.log(require("child_process").execFileSync(f, ["--version"], { encoding: "utf8" }).trim()))
+      .catch((e) => { console.error(e); process.exitCode = 1; })
+      .finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+  '
 }
 
 # What a new user's machine does: no omc, VS Code where the system keeps it (off PATH on macOS), the script piped into
@@ -139,11 +156,12 @@ cmd_notes() {
 }
 
 step=${1:-}
-[ -n "$step" ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$step" ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift
 case "$step" in
   deps) cmd_deps ;;
   test) cmd_test ;;
+  plugin-omc) cmd_plugin_omc ;;
   installer) cmd_installer ;;
   e2e-setup) cmd_e2e_setup ;;
   e2e) cmd_e2e ;;

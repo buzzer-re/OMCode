@@ -50,6 +50,8 @@ jobs:
         run: scripts/ci.sh deps
       - name: Compile and unit tests
         run: scripts/ci.sh test
+      - name: The extension's own omc download
+        run: scripts/ci.sh plugin-omc
       - name: Installer (fresh HOME, real omc download)
         if: runner.os != 'Windows'
         run: scripts/ci.sh package && scripts/ci.sh installer

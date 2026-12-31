@@ -31,7 +31,7 @@ async function publish(g: Gallery): Promise<{ code: number; out: string; calls: 
       const reply = (status: number, json: object) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(json));
       const auth = req.headers.authorization;
       if (url.pathname === "/oidc") {
-        assert.equal(auth, "Bearer runner");
+        assert.equal(auth, "Bearer request-token");
         return reply(200, { value: `jwt-for-${url.searchParams.get("audience")}` });
       }
       if (url.pathname === "/_apis/gallery/token") {
@@ -56,7 +56,7 @@ async function publish(g: Gallery): Promise<{ code: number; out: string; calls: 
   const vsix = path.join(dir, `omcode-${version}.vsix`);
   fs.writeFileSync(vsix, "vsix bytes");
   const p = spawn(process.execPath, [path.join(root, "scripts", "publish-marketplace.mjs"), vsix], {
-    env: { ...process.env, MARKETPLACE_URL: base, MARKETPLACE_RETRY_MS: "1,1", ACTIONS_ID_TOKEN_REQUEST_URL: `${base}/oidc?v=1`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner" },
+    env: { ...process.env, MARKETPLACE_URL: base, MARKETPLACE_RETRY_MS: "1,1", ACTIONS_ID_TOKEN_REQUEST_URL: `${base}/oidc?v=1`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token" },
   });
   let out = "";
   p.stdout.on("data", (c) => (out += c));
@@ -98,6 +98,5 @@ test("marketplace: transient errors are retried a few times, a refusal fails at 
   assert.match(refused.out, /HTTP 400 answer/);
   const policy = await publish({ rejectPolicy: true });
   assert.equal(policy.code, 1);
-  assert.match(policy.out, /no matching policy/);
-  assert.doesNotMatch(policy.out, /jwt-for|runner|cred\b/, "no token in the log");
+  assert.equal(policy.out, "publish-marketplace: Marketplace token exchange: HTTP 403 no matching policy\n", "the reason, no stack and no token");
 });

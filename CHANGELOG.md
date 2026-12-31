@@ -2,9 +2,10 @@
 
 ## 0.5.0
 
-The first public release. OMCode needs omc 19.9.0 or newer and VS Code 1.106 or newer.
+The first public release, for VS Code 1.106 or newer.
 
-- One command installs OMCode into VS Code, plus omc when it is missing or too old: `curl -fsSL https://raw.githubusercontent.com/buzzer-re/OMCode/main/install.sh | bash`.
+- One command installs it: `curl -fsSL https://raw.githubusercontent.com/buzzer-re/OMCode/main/install.sh | bash`.
+- omc comes along: OMCode uses the one you have, downloads omc 19.9.0 when there is none, and offers to update one that is older.
 - The chat lives in the secondary side bar and runs `omc acp`, so it shares sessions, models, logins and config with the omc TUI. It reopens the folder's newest session on start.
 - Pair Programming has four levels. Off lets omc write files directly. Simple and Medium turn every change into a review of the whole file or of each hunk, and only what you approve is written. High makes omc propose each function first, typed live into your file with a note on every line; you can object to a line (Alt+X), edit the code in place or approve it (Ctrl+Enter).
 - `/goal <objective>` keeps omc working turn after turn until it has checked that the objective is met, with Pause, Resume and an optional token budget.

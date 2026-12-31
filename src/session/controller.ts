@@ -24,6 +24,7 @@ import { SnapshotStore } from "../bridge/snapshots";
 import { buildSpawnConfig, pairSpawnShape, settings } from "../config";
 import { loginProviders, type OmcRunner, parseModels, parseRoles, parseUsage, readCredentials, runOmc } from "../hub";
 import { pickImages } from "../imagePicker";
+import { installOmc } from "../omc/install";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { SHADOW_FORKS_KEY } from "../autocomplete/shadow";
 import { agentDir, bucketFor, linkSession, localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
@@ -112,6 +113,8 @@ export class Controller implements vscode.Disposable {
   private spawnShape = "off";
   private writeChain: Promise<unknown> = Promise.resolve();
   private versionChecked = false;
+  /** omc is being downloaded; false when that failed */
+  private installing?: Promise<boolean>;
   private tuiTerminal?: vscode.Terminal;
   private readonly subs: vscode.Disposable[] = [];
   private stateListeners: (() => void)[] = [];
@@ -239,8 +242,10 @@ export class Controller implements vscode.Disposable {
       return false;
     }
     this.store.setCwd(this.folder);
+    // the default setting, and no omc anywhere: OMCode brings its own
+    if (settings(this.folder).omcPath === "omc" && !resolveOnPath("omc") && !(await (this.installing ??= this.installOmc()))) return false;
     const s = settings(this.folder);
-    await this.checkVersion(s.omcPath, s.agentDir);
+    await this.checkVersion(s.omcPath);
     this.spawnShape = pairSpawnShape(s.pairLevel);
     this.model.setMeta({ pairLevel: s.pairLevel, cwd: this.folder, cwdLabel: this.cwdLabel(this.folder) });
     try {
@@ -258,10 +263,42 @@ export class Controller implements vscode.Disposable {
     }
   }
 
-  private async checkVersion(omcPath: string, agentDir?: string): Promise<void> {
+  private async installOmc(): Promise<boolean> {
+    const show = (percent: number) => {
+      const text = `Setting up omc ${MIN_OMC_VERSION}… ${percent}%`;
+      if (text === this.model.meta.connectionDetail) return;
+      this.model.setMeta({ connection: "starting", connectionDetail: text });
+      this.flush();
+    };
+    show(0);
+    try {
+      const file = await installOmc(show);
+      this.log.appendLine(`installed omc ${MIN_OMC_VERSION}: ${file}`);
+      return true;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.log.appendLine(`installing omc failed: ${msg}`);
+      this.model.setMeta({ connection: "noomc", connectionDetail: msg });
+      this.flush();
+      return false;
+    } finally {
+      this.installing = undefined;
+    }
+  }
+
+  /** `omc update` on an omc that is too old: it replaces that very binary, or says how to update a build from source. */
+  private async updateOmc(omc: string): Promise<void> {
+    const { promise, resolve } = Promise.withResolvers<string | undefined>();
+    void vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Updating omc…" }, () => promise);
+    execFile(omc, ["update"], { env: omcEnv(), timeout: 600_000 }, (err, stdout, stderr) => resolve(err ? stderr.trim() || stdout.trim() || err.message : undefined));
+    const err = await promise;
+    if (err) void vscode.window.showErrorMessage(`omc was not updated: ${err}`);
+    else await this.restart();
+  }
+
+  private async checkVersion(omcPath: string): Promise<void> {
     if (this.versionChecked) return;
     this.versionChecked = true;
-    void agentDir;
     const v = await omcVersion(omcPath);
     if (v) {
       this.model.setMeta({ omcVersion: v });
@@ -269,10 +306,14 @@ export class Controller implements vscode.Disposable {
         const where = resolveOnPath(omcPath) ?? omcPath;
         void vscode.window
           .showWarningMessage(
-            `${where} is omc ${v}; OMCode needs ${MIN_OMC_VERSION} or newer. Update it (omc update, or make install in your omc checkout) or point omcode.omcPath at a newer build.`,
+            `${where} is omc ${v}; OMCode needs ${MIN_OMC_VERSION} or newer.`,
+            "Update omc",
             "Open Settings",
           )
-          .then((b) => b && vscode.commands.executeCommand("workbench.action.openSettings", "omcode.omcPath"));
+          .then((b) => {
+            if (b === "Update omc") void this.updateOmc(where);
+            else if (b) void vscode.commands.executeCommand("workbench.action.openSettings", "omcode.omcPath");
+          });
       }
     }
   }
@@ -521,6 +562,7 @@ export class Controller implements vscode.Disposable {
 
   private onState(): void {
     const c = this.client;
+    if (this.installing) return;
     const connection = this.model.meta.connection === "tui" && c.connection === "stopped" ? "tui" : c.connection === "stopped" && !this.folder ? "nofolder" : c.connection;
     this.model.setMeta({
       connection,
@@ -1058,6 +1100,7 @@ export class Controller implements vscode.Disposable {
     qp.busy = true;
     let open = true;
     qp.onDidAccept(() => {
+      if (!qp.selectedItems.length) return; // Enter before the list arrived
       resolve(qp.selectedItems[0]);
       qp.hide();
     });
