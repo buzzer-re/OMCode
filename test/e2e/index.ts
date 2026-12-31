@@ -1,13 +1,14 @@
 // Runs inside a throwaway VS Code (scripts/run-vscode-tests.mjs) against the real omc and ohmyc's mock model.
 import * as assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { OmcodeTestApi } from "../../src/extension";
+import { omcEnv } from "../../src/omc/launcher";
 import type { PairLevel } from "../../src/shared/protocol";
 import { runVisual } from "./visual";
 import { parseModels, parseRoles, runOmc } from "../../src/hub";
-import { omcEnv } from "../../src/omc/launcher";
 
 const work = process.env.OMCODE_E2E_WORK!;
 const logFile = process.env.OMCODE_E2E_LOG;
@@ -411,6 +412,38 @@ export async function run(): Promise<void> {
       assert.equal(auto().length, 1, "moving the cursor cancelled the pending completion");
       await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
       await vscode.workspace.getConfiguration("omcode.autocomplete").update("enabled", false, vscode.ConfigurationTarget.Workspace);
+    });
+
+    await step("o. a session of another folder opens here, linked; its transcript exports and imports", async () => {
+      const agentDir = vscode.workspace.getConfiguration("omcode").get<string>("agentDir")!;
+      const other = path.join(path.dirname(work), "other");
+      fs.mkdirSync(other);
+      const env = omcEnv(agentDir);
+      execFileSync(process.env.OMC_BIN!, ["--model", "mock/mock-1", "-p", `say:notes are in ${other}/notes.md`], { cwd: other, env, stdio: "ignore" });
+      const before = c.client.sessionId;
+      const switched = c.switchFolder();
+      await until("the other folder's session", () => {
+        void vscode.commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+        return c.client.sessionId !== before;
+      });
+      await withTimeout("switch", switched);
+      await idle("switch");
+      const linked = c.client.sessionId!;
+      const texts = () => c.model.items.map((i) => ("text" in i ? `${i.kind}: ${i.text}` : i.kind));
+      assert.ok(texts().includes(`user: say:notes are in ${other}/notes.md`), texts().join("\n"));
+      assert.ok(texts().some((t) => t.startsWith(`notice: This session now works in \`${work}\``)), texts().join("\n"));
+      const here: string[] = [];
+      for await (const page of c.client.sessionPages()) here.push(...page.map((s) => s.sessionId));
+      assert.ok(here.includes(linked), "resume in this folder lists it");
+
+      await c.exportTranscript(`"${path.join(other, "moved session.jsonl")}"`);
+      await c.importTranscript(`"${path.join(other, "moved session.jsonl")}" --map ${other}=/elsewhere/other`);
+      await idle("import");
+      assert.notEqual(c.client.sessionId, linked);
+      assert.ok(texts().includes("user: say:notes are in /elsewhere/other/notes.md"), texts().join("\n"));
+      await withTimeout("send", api.send("say:continued"));
+      await idle("continued");
+      assert.match(lastText(), /continued/);
     });
 
     await step("j. TUI hand-off and back", async () => {

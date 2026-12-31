@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { bucketFor, localRootFor, newestPlan, sessionFileFor } from "../../src/omc/sessionFiles";
+import { bucketFor, linkSession, localRootFor, newestPlan, sessionFileFor } from "../../src/omc/sessionFiles";
 
 const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "omcode-sf-")));
 const home = path.join(base, "home");
@@ -25,6 +25,18 @@ test("bucket resolves symlinks before deciding", () => {
   const link = path.join(base, "link-to-project");
   fs.symlinkSync(path.join(home, "core", "projects", "OMCode"), link);
   assert.equal(bucketFor(link, home, tmp), "-core-projects-OMCode");
+});
+
+test("links another folder's session, and leaves a session of this folder alone", () => {
+  const env = { OMC_CODING_AGENT_DIR: path.join(base, "agent-links"), TMPDIR: tmp };
+  const folder = path.join(tmp, "a", "b");
+  const dir = path.join(env.OMC_CODING_AGENT_DIR, "sessions", "-tmp-a-b");
+  linkSession("/s/x_1.jsonl", "1", "/other", folder, env);
+  const { linkedAt, ...link } = JSON.parse(fs.readFileSync(path.join(dir, "1.link.json"), "utf8"));
+  assert.deepEqual(link, { type: "omc-session-link", version: 1, id: "1", target: "/s/x_1.jsonl", fromCwd: "/other" });
+  assert.ok(Date.parse(linkedAt));
+  linkSession(path.join(dir, "x_2.jsonl"), "2", folder, folder, env);
+  assert.deepEqual(fs.readdirSync(dir), ["1.link.json"]);
 });
 
 test("finds a session file by id, its local root and newest plan", () => {

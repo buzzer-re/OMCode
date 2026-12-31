@@ -203,6 +203,21 @@
         "icon": "$(history)"
       },
       {
+        "command": "omcode.switchFolder",
+        "title": "Open Session from Another Folder…",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.exportTranscript",
+        "title": "Export Transcript…",
+        "category": "OMCode"
+      },
+      {
+        "command": "omcode.importTranscript",
+        "title": "Import Transcript…",
+        "category": "OMCode"
+      },
+      {
         "command": "omcode.openInTui",
         "title": "Open in omc TUI",
         "category": "OMCode",
@@ -400,6 +415,21 @@
           "command": "omcode.sessions",
           "when": "view == omcode.chat",
           "group": "navigation@2"
+        },
+        {
+          "command": "omcode.switchFolder",
+          "when": "view == omcode.chat",
+          "group": "1_session@1"
+        },
+        {
+          "command": "omcode.exportTranscript",
+          "when": "view == omcode.chat",
+          "group": "1_session@2"
+        },
+        {
+          "command": "omcode.importTranscript",
+          "when": "view == omcode.chat",
+          "group": "1_session@3"
         },
         {
           "command": "omcode.openInTui",

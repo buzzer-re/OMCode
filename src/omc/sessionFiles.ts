@@ -71,6 +71,18 @@ export function sessionFileFor(sessionId: string, cwd: string, env: NodeJS.Proce
   return undefined;
 }
 
+/** Lists the session file `target` in `folder` too, as omc's /switch-folder does (session.c session_link_here): the file
+ *  stays where it is and both folders' /resume show the one session. */
+export function linkSession(target: string, id: string, fromCwd: string, folder: string, env: NodeJS.ProcessEnv = process.env): void {
+  const dir = path.join(agentDir(env), "sessions", bucketFor(folder, os.homedir(), env.TMPDIR || "/tmp"));
+  if (path.dirname(target) === dir) return;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, `${id}.link.json`);
+  const link = { type: "omc-session-link", version: 1, id, target, fromCwd, linkedAt: new Date().toISOString() };
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(link, null, 2), { mode: 0o600 });
+  fs.renameSync(`${file}.tmp`, file);
+}
+
 /** The session's `local://` root. */
 export function localRootFor(sessionFile: string): string {
   return path.join(sessionFile.replace(/\.jsonl$/, ""), "local");

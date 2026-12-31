@@ -87,6 +87,8 @@ Ctrl+. (Cmd+. on macOS) jumps from the editor to the chat with the selection att
 
 The Hub lists every model omc can use (context window, thinking, image input, price per million tokens), this session's usage, your subscriptions' limits and the providers you are logged in to. It reads all of it from omc's own CLI, so it shows what omc sees. Clicking a model switches the session, and **role** sets omc's `default`, `smol`, `slow` or `plan` model.
 
+`/switch-folder` opens a session of any other folder in this one, and from then on `/resume` lists it in both. To move a conversation to another machine, run `/export-transcript`, copy the file and run `/import-transcript` there: images, artifacts and `local://` files come along, and the old machine's folders become the new one's (`--map OLD=NEW` for any other folder). The files are the ones omc's own commands write and read. The file holds the whole conversation, so share it with care. `/export` writes a web page to read instead.
+
 **Open in omc TUI** hands the session to the real TUI for the commands only it has (`/tree`, `/branch`, `/settings` and the rest). Close the terminal or click **Reopen here** to bring it back.
 
 |![The Hub: the session's model and thinking level on top, every model omc knows below](docs/images/hub.png)|

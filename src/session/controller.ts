@@ -15,6 +15,7 @@ import type {
   PermissionRequest,
   PromptResult,
   PermissionResponse,
+  SessionListEntry,
   SessionUpdate,
 } from "../acp/types";
 import { ChangeTracker } from "../bridge/changeTracker";
@@ -25,7 +26,8 @@ import { loginProviders, type OmcRunner, parseModels, parseRoles, parseUsage, re
 import { pickImages } from "../imagePicker";
 import { omcEnv, omcVersion, resolveOnPath, MIN_OMC_VERSION, versionLess } from "../omc/launcher";
 import { SHADOW_FORKS_KEY } from "../autocomplete/shadow";
-import { agentDir, localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
+import { agentDir, bucketFor, linkSession, localRootFor, listFiles, newestPlan, sessionFileFor } from "../omc/sessionFiles";
+import { exportTranscript, importTranscript, splitArgs } from "../omc/transcript";
 import { describeEditor, formatEditorContext, wrapAttachment } from "./editorContext";
 import { account, GOAL_TOOL, type Goal, goalContext, goalContinuation, goalTool, guidedGoalInterview, newGoal, restoredGoal, shouldContinue } from "../goal";
 import { OmcodeMcpServer, type ToolResult } from "../pair/mcpServer";
@@ -43,18 +45,21 @@ import { OmcClient, type StartMode } from "./omcClient";
 export const TUI_ONLY = [
   "settings", "setup", "tree", "branch", "rewind", "subagents", "agents", "context", "jobs",
   "loop", "btw", "session", "tools", "hotkeys", "debug", "record", "pause", "skills", "restart", "clear",
-  "delete", "queue", "quiet", "migrate", "open", "todo", "exit", "quit",
+  "delete", "queue", "quiet", "migrate", "open", "todo", "exit", "quit", "omfg", "schedule",
 ];
 
 const LOCAL_COMMANDS: CommandView[] = [
   { name: "new", description: "Start a new session", source: "local" },
   { name: "resume", description: "Resume a session of this folder", source: "local" },
+  { name: "switch-folder", description: "Open a session of another folder here; both folders list it", source: "local" },
   { name: "plan", description: "Toggle plan mode", hint: "[prompt]", source: "local" },
   { name: "plan-review", description: "Open the newest plan of this session", source: "local" },
   { name: "model", description: "Select the model", source: "local" },
   { name: "effort", description: "Thinking level", hint: "[off|minimal|low|medium|high|xhigh|max|persistent|auto]", source: "local" },
   { name: "fork", description: "Fork this session", source: "local" },
   { name: "export", description: "Export the session to HTML", hint: "[path]", source: "local" },
+  { name: "export-transcript", description: "Save the whole session to one file, to continue it on another machine", hint: "[path]", source: "local" },
+  { name: "import-transcript", description: "Continue an exported session here, its folders pointed at this machine", hint: "[path] [--map OLD=NEW]", source: "local" },
   { name: "local", description: "Open a local:// file of this session", source: "local" },
   { name: "copy", description: "Copy the last answer", source: "local" },
   { name: "hub", description: "Models, usage and providers", source: "local" },
@@ -936,6 +941,15 @@ export class Controller implements vscode.Disposable {
       case "export":
         await this.exportHtml(arg);
         return true;
+      case "switch-folder":
+        await this.switchFolder();
+        return true;
+      case "export-transcript":
+        await this.exportTranscript(arg);
+        return true;
+      case "import-transcript":
+        await this.importTranscript(arg);
+        return true;
       case "local":
         await this.openLocal();
         return true;
@@ -1008,20 +1022,71 @@ export class Controller implements vscode.Disposable {
   async pickSession(): Promise<void> {
     if (this.refuseWhileBusy()) return;
     if (!(await this.ensureStarted())) return;
-    const list = (await this.client.listSessions()).filter((s) => (s._meta?.messageCount ?? 0) > 0 && !this.hiddenSessions().has(s.sessionId));
-    if (!list.length) {
+    const items: SessionPick[] = [];
+    const hidden = this.hiddenSessions();
+    for await (const page of this.client.sessionPages())
+      for (const s of page)
+        if ((s._meta?.messageCount ?? 0) > 0 && !hidden.has(s.sessionId)) items.push(sessionPick(s, s.sessionId === this.client.sessionId ? "current" : undefined));
+    if (!items.length) {
       void vscode.window.showInformationMessage("No saved sessions for this folder.");
       return;
     }
-    const items = list.map((s) => ({
-      label: s.title || "(untitled)",
-      description: s.updatedAt ? relativeTime(s.updatedAt) : "",
-      detail: `${s._meta?.messageCount ?? 0} messages · ${s.sessionId.slice(0, 8)}${s.sessionId === this.client.sessionId ? " · current" : ""}`,
-      id: s.sessionId,
-    }));
     const pick = await vscode.window.showQuickPick(items, { placeHolder: "Resume a session", matchOnDetail: true });
     if (!pick || pick.id === this.client.sessionId) return;
     await this.client.switchSession("load", pick.id);
+  }
+
+  /** omc's /switch-folder: a session of any other folder opens here, and from then on both folders list it. */
+  async switchFolder(): Promise<void> {
+    if (this.refuseWhileBusy() || !(await this.ensureStarted())) return;
+    const pick = await this.pickOtherFolderSession();
+    if (!pick || this.refuseWhileBusy()) return;
+    const env = omcEnv(settings(this.folder).agentDir);
+    const file = sessionFileFor(pick.id, pick.cwd, env);
+    if (!file) throw new Error(`the session file of ${pick.id} is gone`);
+    linkSession(file, pick.id, pick.cwd, this.folder!, env);
+    await this.client.switchSession("load", pick.id);
+    this.model.notice("info", `Session linked to this folder: /resume here lists it, and ${pick.cwd} keeps it too.`);
+    this.flush();
+  }
+
+  private pickOtherFolderSession(): Promise<SessionPick | undefined> {
+    const { promise, resolve, reject } = Promise.withResolvers<SessionPick | undefined>();
+    const qp = vscode.window.createQuickPick<SessionPick>();
+    qp.placeholder = "Open a session of another folder here";
+    qp.matchOnDetail = true;
+    qp.busy = true;
+    let open = true;
+    qp.onDidAccept(() => {
+      resolve(qp.selectedItems[0]);
+      qp.hide();
+    });
+    qp.onDidHide(() => {
+      open = false;
+      resolve(undefined);
+      qp.dispose();
+    });
+    qp.show();
+    const here = bucketFor(this.folder!);
+    const isHere = new Map<string, boolean>();
+    const hidden = this.hiddenSessions();
+    const load = async () => {
+      for await (const page of this.client.sessionPages(true)) {
+        if (!open) return;
+        const more = page.filter((s) => {
+          if (!isHere.has(s.cwd)) isHere.set(s.cwd, bucketFor(s.cwd) === here);
+          return !isHere.get(s.cwd) && s.sessionId !== this.client.sessionId && (s._meta?.messageCount ?? 0) > 0 && !hidden.has(s.sessionId);
+        });
+        qp.items = [...qp.items, ...more.map((s) => sessionPick(s, s.cwd))];
+      }
+      qp.busy = false;
+      if (!qp.items.length) qp.placeholder = "No sessions in other folders";
+    };
+    load().catch((e) => {
+      if (open) qp.hide();
+      reject(e);
+    });
+    return promise;
   }
 
   async togglePlan(): Promise<void> {
@@ -1205,6 +1270,57 @@ export class Controller implements vscode.Disposable {
     this.model.notice("info", `Exported to ${out}`);
     this.flush();
     await vscode.env.openExternal(vscode.Uri.file(out));
+  }
+
+  /** `arg` as omc reads a path: quotes, ~ and relative to the folder. */
+  private argPath(arg: string): string {
+    return path.resolve(this.folder ?? os.homedir(), arg.replace(/^~(?=$|[\\/])/, os.homedir()));
+  }
+
+  async exportTranscript(arg = ""): Promise<void> {
+    const file = this.sessionFile();
+    if (!file) {
+      void vscode.window.showWarningMessage("This session is not on disk yet.");
+      return;
+    }
+    const args = splitArgs(arg);
+    if (args.length > 1) throw new Error("Usage: /export-transcript [path]");
+    const name = `omc-transcript-${this.client.sessionId!.slice(-8)}.jsonl`;
+    let out: string | undefined;
+    if (args.length) {
+      out = this.argPath(args[0]);
+      if (fs.statSync(out, { throwIfNoEntry: false })?.isDirectory()) out = path.join(out, name);
+    } else {
+      const defaultUri = vscode.Uri.file(path.join(this.folder ?? os.homedir(), name));
+      out = (await vscode.window.showSaveDialog({ defaultUri, title: "Export Transcript", filters: { "omc transcript": ["jsonl"] } }))?.fsPath;
+    }
+    if (!out) return;
+    const r = exportTranscript(file, out, this.model.meta.omcVersion ?? "", omcEnv(settings(this.folder).agentDir));
+    this.model.notice(
+      "info",
+      `Transcript exported to ${out} (${r.entries} entries, ${r.files} files). It holds the whole conversation. Continue it on another machine with /import-transcript.`,
+    );
+    this.flush();
+  }
+
+  async importTranscript(arg = ""): Promise<void> {
+    if (this.refuseWhileBusy() || !(await this.ensureStarted())) return;
+    const maps: string[] = [];
+    let file: string | undefined;
+    const args = splitArgs(arg);
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--map" && i + 1 < args.length) maps.push(args[++i]);
+      else if (args[i].startsWith("--map=")) maps.push(args[i].slice(6));
+      else if (!file && !args[i].startsWith("--")) file = this.argPath(args[i]);
+      else throw new Error("Usage: /import-transcript [path] [--map OLD=NEW]...");
+    }
+    file ??= (await vscode.window.showOpenDialog({ title: "Import Transcript", openLabel: "Import", filters: { "omc transcript": ["jsonl"] } }))?.[0]?.fsPath;
+    if (!file || this.refuseWhileBusy()) return;
+    const r = importTranscript(file, this.folder!, maps, omcEnv(settings(this.folder).agentDir));
+    await this.client.switchSession("load", r.sessionId);
+    this.model.notice("info", `Imported ${r.entries} entries and ${r.files} files; folder references now point to ${this.folder}.`);
+    if (r.droppedDirs) this.model.notice("warning", `${r.droppedDirs} additional workspace folder(s) not found here and dropped (/add-dir adds one).`);
+    this.flush();
   }
 
   async planReview(): Promise<void> {
@@ -1404,6 +1520,21 @@ export class Controller implements vscode.Disposable {
   lastItems(): ChatItem[] {
     return this.model.items;
   }
+}
+
+interface SessionPick extends vscode.QuickPickItem {
+  id: string;
+  cwd: string;
+}
+
+function sessionPick(s: SessionListEntry, note?: string): SessionPick {
+  return {
+    label: s.title || "(untitled)",
+    description: s.updatedAt ? relativeTime(s.updatedAt) : "",
+    detail: `${s._meta?.messageCount ?? 0} messages · ${s.sessionId.slice(0, 8)}${note ? ` · ${note}` : ""}`,
+    id: s.sessionId,
+    cwd: s.cwd,
+  };
 }
 
 function relativeTime(iso: string): string {

@@ -324,17 +324,15 @@ export class OmcClient {
     }
   }
 
-  async listSessions(): Promise<SessionListEntry[]> {
+  /** Stored sessions, newest first, a page at a time: the folder's, or every folder's. */
+  async *sessionPages(everywhere = false): AsyncGenerator<SessionListEntry[]> {
     const conn = this.requireConn();
-    const out: SessionListEntry[] = [];
     let cursor: string | undefined;
-    for (let page = 0; page < 20; page++) {
-      const r = await conn.request<SessionListResult>("session/list", { cwd: this.folder, ...(cursor ? { cursor } : {}) });
-      out.push(...r.sessions);
-      if (!r.nextCursor) break;
+    do {
+      const r = await conn.request<SessionListResult>("session/list", { ...(everywhere ? {} : { cwd: this.folder }), ...(cursor ? { cursor } : {}) });
+      yield r.sessions;
       cursor = r.nextCursor;
-    }
-    return out;
+    } while (cursor);
   }
 
   /** Switch the running process to another stored session (replays it), or to a new one. */

@@ -5,8 +5,9 @@ import type { ChatItem, ImageView, Meta, ToolContentView } from "../shared/proto
 import { EDITOR_CONTEXT_RE } from "./editorContext";
 import { GOAL_CONTEXT_RE, HIDDEN_PROMPT_RE } from "../goal";
 
-/** omc's one-line note about a finished background job, sent as a user message (src/modes/acp.c displayed_note_content) */
-const JOB_NOTE_RE = /^Background job \S+ (finished|failed|was cancelled)\b/;
+/** omc's own notes, sent as user messages: a finished background job (src/modes/acp.c displayed_note_content), a session
+ *  opened in another folder or moved to one (src/coding/app.c app_announce_switch_folder, prompts/session/move.md) */
+const OMC_NOTE_RE = /^(?:Background job \S+ (?:finished|failed|was cancelled)\b|This session now works in `|This session's working directory moved from `)/;
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
@@ -193,7 +194,7 @@ export class ChatModel {
         return;
       }
       case "user_message_chunk": {
-        if (u.content.type === "text" && JOB_NOTE_RE.test(u.content.text)) {
+        if (u.content.type === "text" && OMC_NOTE_RE.test(u.content.text)) {
           this.closeAssistant();
           this.notice("info", u.content.text);
           return;
