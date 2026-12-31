@@ -52,7 +52,7 @@ const LOCAL_COMMANDS: CommandView[] = [
   { name: "plan", description: "Toggle plan mode", hint: "[prompt]", source: "local" },
   { name: "plan-review", description: "Open the newest plan of this session", source: "local" },
   { name: "model", description: "Select the model", source: "local" },
-  { name: "effort", description: "Thinking level", hint: "[off|minimal|low|medium|high|xhigh|max|auto]", source: "local" },
+  { name: "effort", description: "Thinking level", hint: "[off|minimal|low|medium|high|xhigh|max|persistent|auto]", source: "local" },
   { name: "fork", description: "Fork this session", source: "local" },
   { name: "export", description: "Export the session to HTML", hint: "[path]", source: "local" },
   { name: "local", description: "Open a local:// file of this session", source: "local" },
@@ -139,7 +139,7 @@ export class Controller implements vscode.Disposable {
     this.model.setMeta({ pairLevel: settings().pairLevel, connection: "nofolder" });
     this.client = new OmcClient({
       spawnConfig: () => buildSpawnConfig(this.ctx, this.folder!, () => this.ensureMcpServer()),
-      onUpdate: (u) => this.onUpdate(u),
+      onUpdate: (u, live) => this.onUpdate(u, live),
       onCompaction: (phase, n) => {
         this.model.setMeta({ compacting: phase === "start" ? (n.reason ?? "compacting") : undefined });
         if (phase === "end" && n.errorMessage) this.model.notice("warning", `Compaction failed: ${n.errorMessage}`);
@@ -573,8 +573,8 @@ export class Controller implements vscode.Disposable {
     for (const w of this.idleWaiters.splice(0)) w();
   }
 
-  private onUpdate(u: SessionUpdate): void {
-    this.model.apply(u);
+  private onUpdate(u: SessionUpdate, live: boolean): void {
+    this.model.apply(u, live);
     if (u.sessionUpdate === "available_commands_update") this.mergeCommands();
     if (u.sessionUpdate === "config_option_update") this.onState();
     this.flush();
@@ -1431,6 +1431,9 @@ export function formFields(p: ElicitationRequest): FormField[] {
         value: Array.isArray(prop.default) ? (prop.default as string[]) : [],
         required: req,
       });
+    } else if (prop.type === "boolean" && typeof prop.default !== "boolean") {
+      // a yes/no card: without a default, leaving it unanswered skips it
+      out.push({ kind: "yesno", name, title, description: prop.description });
     } else if (prop.type === "boolean") {
       out.push({ kind: "checkbox", name, title, value: prop.default === true });
     } else if (prop.type === "number" || prop.type === "integer") {

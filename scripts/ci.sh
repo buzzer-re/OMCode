@@ -3,19 +3,24 @@
 #
 #   scripts/ci.sh deps                 fetch the pinned dev dependencies (scripts/fetch-deps.mjs)
 #   scripts/ci.sh test                 verify the pins, compile the extension and the webview, run the unit tests
+#   scripts/ci.sh installer            install.sh in a throwaway HOME: downloads omc, reuses it, installs dist's VSIX
 #   scripts/ci.sh e2e-setup            Linux: omc, ohmyc's mock model and VS Code into $E2E_DIR, Xvfb from apt
 #   scripts/ci.sh e2e                  the end-to-end suite against them (scripts/run-vscode-tests.mjs)
 #   scripts/ci.sh package              dist/omcode-<version>.vsix and dist/SHA256SUMS
 #   scripts/ci.sh check-tag <tag>      the tag is v<package.json version> and CHANGELOG.md has that version
 #   scripts/ci.sh notes <version>      the CHANGELOG.md section of that version, for the release page
 #
-# The e2e suite runs against pinned releases, so a run is reproducible; bump them here after trying a new one.
+# Everything downloaded is pinned by hash: omc in install.sh, the rest here, the dev dependencies in
+# scripts/fetch-deps.mjs. Bump them after trying a new one.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-OMC_VERSION=${OMC_VERSION:-19.4.11}     # buzzer-re/Oh-My-C release the e2e suite runs
-VSCODE_VERSION=${VSCODE_VERSION:-1.148.0}
+OMC_VERSION=$(sed -n 's/^OMC_VERSION=//p' install.sh)
+MOCK_SHA256=3314ebb15759a1a713a6a37ebe0d90ce80763746bb471e6a0189c85bc9dfd6be # that release's tests/e2e/mock_openai.py
+VSCODE_VERSION=1.148.0
+VSCODE_SHA256_x64=7acdaf01a1d7a27c55828156ec3fdbe75b8e0809070fecd10de022c4982a0f16
+VSCODE_SHA256_arm64=fb3dddbe4eae3561c50c8ac13b5e99b85815b8a3e53c7212d1c8c116d0e4e97e
 E2E_DIR=${E2E_DIR:-${RUNNER_TEMP:-/tmp}/omcode-e2e-deps}
 
 die() { echo "ci.sh: $*" >&2; exit 1; }
@@ -24,6 +29,12 @@ version() { node -p "require('./package.json').version"; }
 
 sha256() {
   if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+
+# fetch URL FILE SHA256
+fetch() {
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1" || die "download failed: $1"
+  [ "$(sha256 "$2" | awk '{ print $1 }')" = "$3" ] || die "$2 does not match its pinned sha256"
 }
 
 # Exported to later workflow steps as well as to this process.
@@ -37,20 +48,46 @@ cmd_deps() {
 }
 
 cmd_test() {
+  grep -q "^export const MIN_OMC_VERSION = \"$OMC_VERSION\";" src/omc/launcher.ts ||
+    die "MIN_OMC_VERSION in src/omc/launcher.ts is not install.sh's OMC_VERSION ($OMC_VERSION)"
   node scripts/verify-deps.mjs
   node node_modules/typescript/bin/tsc -p tsconfig.json
   node node_modules/typescript/bin/tsc -p webview/tsconfig.json
   node --test "out/test/unit/**/*.test.js"
 }
 
+# What a new user's machine does: no omc, VS Code where the system keeps it (off PATH on macOS), the script piped into
+# the system's bash (3.2 on macOS). VS Code's CLI is a stand-in that records its arguments; omc is the real download.
+cmd_installer() {
+  local home cli vsix out
+  home=$(mktemp -d)
+  vsix=$(ls "$PWD"/dist/omcode-*.vsix) || die "run package first"
+  if [ "$(uname -s)" = Darwin ]; then cli="$home/Applications/Visual Studio Code.app/Contents/Resources/app/bin"; else cli=$home/bin; fi
+  mkdir -p "$cli" "$home/bin"
+  printf '#!/bin/sh\necho "$*" >> "%s/code.log"\n' "$home" > "$cli/code"
+  chmod +x "$cli/code"
+  run_installer() { env -i HOME="$home" PATH="$home/bin:/usr/bin:/bin:/usr/sbin:/sbin" /bin/bash -s -- --from "$vsix" < install.sh; }
+
+  out=$(run_installer) || die "first install failed: $out"
+  echo "$out"
+  [ "$("$home/.local/bin/omc" --version)" = "omc/$OMC_VERSION" ] || die "omc $OMC_VERSION was not installed"
+  grep -qx -- "--install-extension $vsix --force" "$home/code.log" || die "the VSIX was not installed"
+  out=$(run_installer) || die "second install failed: $out"
+  echo "$out"
+  case "$out" in *"using $home/.local/bin/omc"*) ;; *) die "the installed omc was not reused" ;; esac
+  case "$out" in *downloading*) die "omc was downloaded again" ;; esac
+  rm -rf "$home"
+}
+
 cmd_e2e_setup() {
   [ "$(uname -s)" = Linux ] || die "e2e-setup runs on Linux only"
   case "$(uname -m)" in
-    x86_64) omc_arch=x86_64 code_arch=x64 ;;
-    aarch64|arm64) omc_arch=arm64 code_arch=arm64 ;;
+    x86_64) code_arch=x64 code_sha=$VSCODE_SHA256_x64 ;;
+    aarch64|arm64) code_arch=arm64 code_sha=$VSCODE_SHA256_arm64 ;;
     *) die "no omc release for $(uname -m)" ;;
   esac
   mkdir -p "$E2E_DIR"
+  OMC_INSTALL_DIR="$E2E_DIR/bin" ./install.sh --omc-only
   cd "$E2E_DIR"
 
   if ! command -v xvfb-run >/dev/null; then
@@ -59,29 +96,17 @@ cmd_e2e_setup() {
       libxkbfile1 "$(apt-cache show libasound2t64 >/dev/null 2>&1 && echo libasound2t64 || echo libasound2)"
   fi
 
-  # omc, checked against the release's SHA256SUMS like omc's own installer does
-  local base="https://github.com/buzzer-re/Oh-My-C/releases/download/v$OMC_VERSION"
-  local tarball="omc-$OMC_VERSION-linux-$omc_arch.tar.gz"
-  curl -fsSL -o "$tarball" "$base/$tarball"
-  curl -fsSL -o SHA256SUMS "$base/SHA256SUMS"
-  grep " $tarball\$" SHA256SUMS | sha256 -c - >/dev/null || die "$tarball does not match SHA256SUMS"
-  tar xzf "$tarball"
-  local omc
-  omc=$(find "$E2E_DIR" -name omc -type f -perm -u+x | head -n 1)
-  [ -n "$omc" ] || die "no omc binary in $tarball"
-  "$omc" --version
-
   # the scripted mock model the suite talks to, from the same omc release (stdlib Python only)
   mkdir -p ohmyc/tests/e2e
-  curl -fsSL -o ohmyc/tests/e2e/mock_openai.py \
-    "https://raw.githubusercontent.com/buzzer-re/Oh-My-C/v$OMC_VERSION/tests/e2e/mock_openai.py"
+  fetch "https://raw.githubusercontent.com/buzzer-re/Oh-My-C/v$OMC_VERSION/tests/e2e/mock_openai.py" \
+    ohmyc/tests/e2e/mock_openai.py "$MOCK_SHA256"
 
-  curl -fsSL -o vscode.tar.gz "https://update.code.visualstudio.com/$VSCODE_VERSION/linux-$code_arch/stable"
+  fetch "https://update.code.visualstudio.com/$VSCODE_VERSION/linux-$code_arch/stable" vscode.tar.gz "$code_sha"
   tar xzf vscode.tar.gz
   local code="$E2E_DIR/VSCode-linux-$code_arch/code"
   [ -x "$code" ] || die "no VS Code binary at $code"
 
-  export_env OMC_BIN "$omc"
+  export_env OMC_BIN "$E2E_DIR/bin/omc"
   export_env OHMYC_DIR "$E2E_DIR/ohmyc"
   export_env VSCODE_BIN "$code"
 }
@@ -114,11 +139,12 @@ cmd_notes() {
 }
 
 step=${1:-}
-[ -n "$step" ] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$step" ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 shift
 case "$step" in
   deps) cmd_deps ;;
   test) cmd_test ;;
+  installer) cmd_installer ;;
   e2e-setup) cmd_e2e_setup ;;
   e2e) cmd_e2e ;;
   package) cmd_package ;;

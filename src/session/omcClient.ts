@@ -36,7 +36,8 @@ export type StartMode = "continue" | "new" | "load" | "resume";
 
 export interface ClientHooks {
   spawnConfig(): Promise<SpawnConfig>;
-  onUpdate(u: SessionUpdate): void;
+  /** `live`: sent by a running session, not by session/load replaying its history */
+  onUpdate(u: SessionUpdate, live: boolean): void;
   onCompaction(phase: "start" | "end", n: CompactionNotification): void;
   /** connection, busy, session or config changed */
   onState(): void;
@@ -58,6 +59,8 @@ export type ClientConnection = "stopped" | "starting" | "ready" | "crashed";
 
 export class OmcClient {
   private proc?: ChildProcess;
+  /** session/load is replaying the transcript */
+  private replaying = false;
   private conn?: AcpConnection;
   private stopping = false;
   private stderrTail: string[] = [];
@@ -131,6 +134,7 @@ export class OmcClient {
       if (mode === "load") this.hooks.onSessionReset();
       const prev = this.sessionId;
       this.sessionId = sessionId;
+      this.replaying = mode === "load";
       try {
         const r = await conn.request<LoadSessionResult>(mode === "load" ? "session/load" : "session/resume", { sessionId, cwd: folder, mcpServers });
         this.configOptions = r.configOptions ?? [];
@@ -139,6 +143,8 @@ export class OmcClient {
         this.sessionId = prev;
         if (!(e instanceof AcpError) || e.code !== -32002) throw e;
         this.hooks.log(`session ${sessionId} not found; starting a new session`);
+      } finally {
+        this.replaying = false;
       }
     }
     this.hooks.onSessionReset();
@@ -179,7 +185,7 @@ export class OmcClient {
     conn.onNotification<SessionNotification>("session/update", (p) => {
       if (p.sessionId !== this.sessionId) return;
       if (p.update.sessionUpdate === "config_option_update") this.configOptions = p.update.configOptions;
-      this.hooks.onUpdate(p.update);
+      this.hooks.onUpdate(p.update, !this.replaying);
     });
     conn.onNotification<CompactionNotification>("_omp/compaction/start", (p) => p.sessionId === this.sessionId && this.hooks.onCompaction("start", p));
     conn.onNotification<CompactionNotification>("_omp/compaction/end", (p) => p.sessionId === this.sessionId && this.hooks.onCompaction("end", p));
@@ -314,7 +320,7 @@ export class OmcClient {
     const r = await conn.request<{ configOptions?: ConfigOption[] }>("session/set_config_option", { sessionId: this.sessionId, configId, value });
     if (r.configOptions) {
       this.configOptions = r.configOptions;
-      this.hooks.onUpdate({ sessionUpdate: "config_option_update", configOptions: r.configOptions });
+      this.hooks.onUpdate({ sessionUpdate: "config_option_update", configOptions: r.configOptions }, true);
     }
   }
 

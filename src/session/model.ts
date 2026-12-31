@@ -5,6 +5,9 @@ import type { ChatItem, ImageView, Meta, ToolContentView } from "../shared/proto
 import { EDITOR_CONTEXT_RE } from "./editorContext";
 import { GOAL_CONTEXT_RE, HIDDEN_PROMPT_RE } from "../goal";
 
+/** omc's one-line note about a finished background job, sent as a user message (src/modes/acp.c displayed_note_content) */
+const JOB_NOTE_RE = /^Background job \S+ (finished|failed|was cancelled)\b/;
+
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
 type UserItem = Extract<ChatItem, { kind: "user" }>;
@@ -165,7 +168,7 @@ export class ChatModel {
     this.resetPending = true;
   }
 
-  apply(u: SessionUpdate): void {
+  apply(u: SessionUpdate, live = false): void {
     switch (u.sessionUpdate) {
       case "agent_message_chunk":
       case "agent_thought_chunk": {
@@ -190,6 +193,14 @@ export class ChatModel {
         return;
       }
       case "user_message_chunk": {
+        if (u.content.type === "text" && JOB_NOTE_RE.test(u.content.text)) {
+          this.closeAssistant();
+          this.notice("info", u.content.text);
+          return;
+        }
+        // While a turn runs, omc (19.8.11 and newer) also sends back the prompt OMCode just sent and the text of every
+        // tool result. Both are on screen already, as the user's message and as the tool's card.
+        if (live) return;
         this.closeAssistant();
         const key = u.messageId ? `r:${u.messageId}` : (this.replayingUserKey ?? this.nextKey("r"));
         // prompts OMCode sent on its own (goal continuations, the guided-goal interview) stay out of the transcript

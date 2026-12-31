@@ -1,5 +1,6 @@
 // Spawning omc in ACP mode.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 
@@ -35,7 +36,7 @@ export function spawnOmc(o: SpawnOptions): ChildProcess {
   return spawn(o.omcPath, args, { cwd: o.cwd, env: omcEnv(o.agentDir), stdio: ["pipe", "pipe", "pipe"] });
 }
 
-/** `omc --version` → "19.2.1", or undefined when it cannot be run or parsed. */
+/** `omc --version` → "19.9.0", or undefined when it cannot be run or parsed. */
 export function omcVersion(omcPath: string): Promise<string | undefined> {
   const { promise, resolve } = Promise.withResolvers<string | undefined>();
   execFile(omcPath, ["--version"], { timeout: 10_000, env: omcEnv() }, (err, stdout) => {
@@ -52,14 +53,24 @@ export function versionLess(a: string, b: string): boolean {
   return false;
 }
 
-export const MIN_OMC_VERSION = "19.2.1";
+/** The omc release OMCode is tested against; install.sh pins the same one (scripts/ci.sh test checks they agree). */
+export const MIN_OMC_VERSION = "19.9.0";
+
+/** The omc to run for the `omcode.omcPath` setting. The default `omc` falls back to ~/.local/bin, where omc's installer
+ *  and ours put it: a VS Code started from the Dock or a launcher often has no such directory on its PATH. */
+export function resolveOmc(setting: string, home: string = os.homedir()): string {
+  if (setting !== "omc" || resolveOnPath(setting)) return setting;
+  const local = path.join(home, ".local", "bin", process.platform === "win32" ? "omc.exe" : "omc");
+  return fs.existsSync(local) ? local : setting;
+}
 
 /** Absolute path of a command as the spawn would find it (PATH lookup for bare names). */
 export function resolveOnPath(cmd: string): string | undefined {
   if (path.isAbsolute(cmd) || cmd.includes(path.sep)) return path.resolve(cmd);
+  const file = process.platform === "win32" && !path.extname(cmd) ? `${cmd}.exe` : cmd;
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
     if (!dir) continue;
-    const p = path.join(dir, cmd);
+    const p = path.join(dir, file);
     try {
       fs.accessSync(p, fs.constants.X_OK);
       return p;

@@ -4,6 +4,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { McpServerStdio } from "./acp/types";
 import type { OmcodeMcpServer } from "./pair/mcpServer";
+import { resolveOmc } from "./omc/launcher";
 import type { SpawnConfig } from "./session/omcClient";
 import type { PairLevel } from "./shared/protocol";
 
@@ -11,7 +12,7 @@ export function settings(folder?: string) {
   const c = vscode.workspace.getConfiguration("omcode", folder ? vscode.Uri.file(folder) : undefined);
   const level = c.get<string>("pairProgramming.level", "off");
   return {
-    omcPath: c.get<string>("omcPath", "omc") || "omc",
+    omcPath: resolveOmc(c.get<string>("omcPath", "omc") || "omc"),
     extraArgs: c.get<string[]>("extraArgs", []) ?? [],
     agentDir: c.get<string>("agentDir", "") || undefined,
     autoContinue: c.get<boolean>("autoContinue", true),

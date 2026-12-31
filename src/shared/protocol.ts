@@ -191,6 +191,7 @@ export type FormField =
   | { kind: "radio"; name: string; title: string; options: { value: string; label: string }[]; value: string; required: boolean }
   | { kind: "checkboxes"; name: string; title: string; options: { value: string; label: string }[]; value: string[]; required: boolean }
   | { kind: "checkbox"; name: string; title: string; value: boolean }
+  | { kind: "yesno"; name: string; title: string; description?: string }
   | { kind: "number"; name: string; title: string; value: number | ""; min?: number; max?: number; integer: boolean; required: boolean }
   | { kind: "text"; name: string; title: string; description?: string; value: string; required: boolean; other: boolean };
 

@@ -52,6 +52,22 @@ test("tool_call then updates merge into one card; content replaced only when pre
   assert.equal(m.items.length, 1);
 });
 
+test("live user chunks: omc's echo of the prompt and of tool results is dropped, a finished job becomes a notice", () => {
+  const m = new ChatModel();
+  const user = (text: string, messageId: string) => ({ sessionUpdate: "user_message_chunk" as const, content: { type: "text" as const, text }, messageId });
+  m.apply(user("fix it", "u1"), true);
+  m.apply({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Rea" }, messageId: "m1" }, true);
+  m.apply(user("contents of a.txt", "u2"), true);
+  m.apply({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ding" }, messageId: "m1" }, true);
+  m.apply(user("Background job b1 finished after 3s: make", "u3"), true);
+  assert.deepEqual(
+    m.items.map((i) => [i.kind, "text" in i && i.text]),
+    [["assistant", "Reading"], ["notice", "Background job b1 finished after 3s: make"]],
+  );
+  m.apply(user("Background job b1 finished after 3s: make", "u4"));
+  assert.equal(m.items.at(-1)?.kind, "notice", "the same on replay");
+});
+
 test("replayed user chunks with one messageId join; plan, usage, mode, title go to meta", () => {
   const m = new ChatModel();
   m.apply({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "fix it" }, messageId: "u1" });

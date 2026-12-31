@@ -1,10 +1,10 @@
 # Build and test every push to main and every pull request; the release workflow runs the same jobs on its tag.
-# Unit tests run on Linux, macOS and Windows. The end-to-end suite runs on Linux: the real omc release and ohmyc's
-# mock model in a headless VS Code under Xvfb (scripts/ci.sh e2e-setup pins both). The packaged VSIX and its
-# SHA256SUMS are kept as the run's artifact, so any build can be tried before a release.
+# Unit tests run on Linux, macOS and Windows, install.sh on Linux and macOS. The end-to-end suite runs on Linux: the
+# real omc release and ohmyc's mock model in a headless VS Code under Xvfb. The packaged VSIX and its SHA256SUMS are
+# kept as the run's artifact, so any build can be tried before a release.
 # Supply chain: the code is checked out with plain git and scripts/ci.sh does every step. The dev dependencies are
-# fetched by scripts/fetch-deps.mjs against pinned sha512 integrities, no package manager runs. The only actions
-# are GitHub's own, pinned to a commit.
+# fetched by scripts/fetch-deps.mjs against pinned sha512 integrities, omc, VS Code and the mock model against pinned
+# sha256 hashes, and no package manager runs. The only actions are GitHub's own, pinned to a commit.
 name: CI
 
 on:
@@ -50,6 +50,9 @@ jobs:
         run: scripts/ci.sh deps
       - name: Compile and unit tests
         run: scripts/ci.sh test
+      - name: Installer (fresh HOME, real omc download)
+        if: runner.os != 'Windows'
+        run: scripts/ci.sh package && scripts/ci.sh installer
 
   e2e:
     name: e2e (real omc, headless VS Code)

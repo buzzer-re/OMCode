@@ -3,13 +3,14 @@
 #   1. check      the tag matches package.json and CHANGELOG.md has its notes
 #   2. ci         the CI workflow on the tag: unit tests on three systems, e2e, the VSIX and SHA256SUMS
 #   3. github     a GitHub release with that VSIX and SHA256SUMS, notes from CHANGELOG.md
-#   4. stores     the same VSIX to the VS Code Marketplace (secret VSCE_PAT) and to Open VSX (secret OVSX_PAT);
-#                 a store whose secret is missing is skipped with a warning
+#   4. stores     the same VSIX to the VS Code Marketplace, once the repository variable PUBLISH_MARKETPLACE is true,
+#                 and to Open VSX, once the secret OVSX_PAT is set. Set up later? Re-run the job of the last release.
 #
 # A tag with a hyphen (v0.6.0-rc.1) makes a GitHub pre-release and skips the stores.
 # Run it by hand (Actions -> Release -> Run workflow) for a dry run on any branch: steps 1 and 2 only.
-# The stores get the exact file the GitHub release carries. Marketplace publishing uses Microsoft's vsce, pinned
-# (its upload API is not documented); Open VSX is two documented HTTP calls with curl.
+# The stores get the exact file the GitHub release carries, and no store tool from npm runs. The Marketplace trusts this
+# workflow file itself (Trusted Publishing: publisher buzzer-re, repository OMCode, workflow release.yml), so there is no
+# token to store: scripts/publish-marketplace.mjs. Open VSX is two documented HTTP calls with curl.
 name: Release
 
 on:
@@ -35,7 +36,7 @@ jobs:
       - name: Check out (git only)
         env:
           TOKEN: ${{ github.token }}
-        run: |
+        run: &checkout |
           git init -q .
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
@@ -72,12 +73,7 @@ jobs:
       - name: Check out (git only)
         env:
           TOKEN: ${{ github.token }}
-        run: |
-          git init -q .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
-          git checkout -q FETCH_HEAD
+        run: *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: omcode-vsix
@@ -101,7 +97,14 @@ jobs:
     if: needs.check.outputs.prerelease == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # the OIDC token the Marketplace checks
     steps:
+      - name: Check out (git only)
+        env:
+          TOKEN: ${{ github.token }}
+        run: *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: omcode-vsix
@@ -111,14 +114,14 @@ jobs:
           node-version: 22.24.0
       - name: Publish
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          ENABLED: ${{ vars.PUBLISH_MARKETPLACE }}
         run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "::warning::VSCE_PAT is not set: skipped the VS Code Marketplace"
+          if [ "$ENABLED" != true ]; then
+            echo "::warning::the variable PUBLISH_MARKETPLACE is not true: skipped the VS Code Marketplace"
             exit 0
           fi
           (cd dist && sha256sum -c SHA256SUMS)
-          npx --yes @vscode/vsce@4.1.1 publish --packagePath dist/*.vsix
+          node scripts/publish-marketplace.mjs dist/*.vsix
 
   openvsx:
     name: Open VSX

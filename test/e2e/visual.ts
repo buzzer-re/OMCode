@@ -41,6 +41,15 @@ export async function runVisual(api: OmcodeTestApi): Promise<void> {
   await api.send('seq:[["bash",{"command":"ls -la && echo done"}],["read",{"path":"calc.c"}],["grep",{"pattern":"mul"}],["read",{"path":"calc.c"}],["write",{"path":"calc.c","content":"int add(int a, int b) {\\n    return a + b;\\n}\\n\\nint mul(int a, int b) {\\n    return a * b;\\n}\\n"}]]');
   await shot("03-tools");
 
+  const deck = '<form><p>Which findings should I fix?</p><booldeck><card name="leak"><p>Leak in parse()</p><p>The buffer is not freed on the error path.</p></card><card name="typo"><p>Typo in README</p></card></booldeck></form>';
+  const asked = api.send(`seq:[["ask",${JSON.stringify({ html: deck })}]]`);
+  while (!c.model.items.some((i) => i.kind === "elicitation" && i.state === "pending")) await pause(50);
+  await shot("03b-ask-cards");
+  const form = c.model.items.find((i) => i.kind === "elicitation" && i.state === "pending");
+  if (form?.kind === "elicitation") c.answerElicitation(form.requestKey, "accept", { leak: true });
+  await asked;
+  await api.whenIdle();
+
   await setLevel("medium");
   const sent = api.send(
     'seq:[["write",{"path":"calc.c","content":"#include <stdint.h>\\n\\nint add(int a, int b) {\\n    return a + b;\\n}\\n\\nint64_t mul(int64_t a, int64_t b) {\\n    return a * b;\\n}\\n"}]]',

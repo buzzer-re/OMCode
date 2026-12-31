@@ -85,10 +85,28 @@ export async function run(): Promise<void> {
 
     await step("a2. reads never open or move an editor", async () => {
       await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      const users = () => c.model.items.filter((i) => i.kind === "user").length;
+      const before = users();
       await withTimeout("send", api.send("read:hello.txt"));
       await idle("read");
+      assert.equal(users(), before + 1, "the prompt shows once and the tool's output is not a user message");
       assert.equal(c.model.findTool((t) => t.name === "read")?.status, "completed");
       assert.equal(vscode.window.visibleTextEditors.length, 0, "a read opened an editor");
+    });
+
+    await step("a3. ask: a deck of cards comes as yes/no questions, and a skipped card stays out of the answer", async () => {
+      const html = '<form><p>Fix which?</p><booldeck><card name="leak"><p>Leak in parse()</p></card><card name="typo"><p>Typo in README</p></card><card name="style"><p>Long lines</p></card></booldeck></form>';
+      const sent = api.send(`seq:[["ask",${JSON.stringify({ html })}]]`);
+      await until("the form", () => c.model.items.some((i) => i.kind === "elicitation" && i.state === "pending"));
+      const form = c.model.items.find((i) => i.kind === "elicitation" && i.state === "pending");
+      assert.ok(form?.kind === "elicitation");
+      assert.deepEqual(form.fields.map((f) => [f.kind, f.name, f.title]), [["yesno", "leak", "Leak in parse()"], ["yesno", "typo", "Typo in README"], ["yesno", "style", "Long lines"]]);
+      c.answerElicitation(form.requestKey, "accept", { leak: true, typo: false });
+      await withTimeout("send", sent);
+      await idle("ask");
+      assert.match(lastText(), /"?leak"?: ?true/);
+      assert.match(lastText(), /"?typo"?: ?false/);
+      assert.doesNotMatch(lastText(), /style/);
     });
 
     await step("b. simple: reject with feedback writes nothing", async () => {

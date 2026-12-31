@@ -138,7 +138,7 @@ function renderPermission(it: Of<"permission">): HTMLElement {
 // ------------------------------------------------------------------ elicitation
 
 function fieldLabel(f: FormField): HTMLElement {
-  const required = f.kind !== "checkbox" && f.required;
+  const required = f.kind !== "checkbox" && f.kind !== "yesno" && f.required;
   return h("div", "field-title", f.title, required ? h("span", "req", " *") : null);
 }
 
@@ -197,6 +197,19 @@ function renderElicitation(it: Of<"elicitation">): HTMLElement {
         inp.checked = getBool(key, f.value);
         inp.addEventListener("change", () => setUi(key, inp.checked));
         field.append(h("label", "opt", inp, " ", f.title));
+        break;
+      }
+      case "yesno": {
+        field.append(fieldLabel(f));
+        if (f.description) field.append(h("div", "field-desc dim", f.description));
+        for (const [value, label] of [["yes", "Yes"], ["no", "No"], ["", "Skip"]]) {
+          const inp = h("input");
+          inp.type = "radio";
+          inp.name = `${it.requestKey}::${f.name}`;
+          inp.checked = getStr(key) === value;
+          inp.addEventListener("change", () => inp.checked && setUi(key, value));
+          field.append(h("label", "opt", inp, " ", label));
+        }
         break;
       }
       case "number": {
@@ -259,6 +272,11 @@ function renderElicitation(it: Of<"elicitation">): HTMLElement {
         case "checkbox":
           content[f.name] = getBool(key, f.value);
           break;
+        case "yesno": {
+          const v = getStr(key);
+          if (v) content[f.name] = v === "yes";
+          break;
+        }
         case "number": {
           const raw = (hasUi(key) ? getStr(key) : String(f.value)).trim();
           if (raw === "") {

@@ -11,35 +11,21 @@ OMCode puts the [omc](https://github.com/buzzer-re/Oh-My-C) coding agent inside 
 
 ## Install
 
-OMCode runs omc, so install omc first (19.2.1 or newer). Its installer puts the binary in `~/.local/bin`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/buzzer-re/Oh-My-C/main/install.sh | sh
-```
-
-On Windows, in PowerShell: `irm https://raw.githubusercontent.com/buzzer-re/Oh-My-C/main/install.ps1 | iex`.
-
-Then install the extension. In VS Code, search for OMCode in the Extensions view, or run:
-
-```sh
-code --install-extension buzzer-re.omcode
-```
-
-VSCodium, Cursor, Windsurf and code-server get it from [Open VSX](https://open-vsx.org/extension/buzzer-re/omcode) the same way.
-
-The installer script does the same from the latest GitHub release. It checks the VSIX against the release's `SHA256SUMS` and installs it into desktop VS Code, the VS Code server in `~/.vscode-server` (Remote-SSH, tunnels) and code-server, whichever it finds:
+On macOS (Apple silicon) and Linux, one command installs everything:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/buzzer-re/OMCode/main/install.sh | bash
 ```
 
-Every release also carries the `.vsix` itself, for machines without internet access: `code --install-extension omcode-0.5.0.vsix`.
+OMCode runs omc, so the script looks for that first. If you already have omc 19.9.0 or newer it uses yours; otherwise it downloads omc 19.9.0 to `~/.local/bin/omc` and checks it against the sha256 written in the script. Then it downloads the latest OMCode release, checks it against the release's `SHA256SUMS` and installs it into VS Code, the VS Code server in `~/.vscode-server` (Remote-SSH, tunnels) and code-server, whichever it finds. On macOS you don't need the `code` command on your `PATH`.
+
+On Windows, install omc in PowerShell with `irm https://raw.githubusercontent.com/buzzer-re/Oh-My-C/main/install.ps1 | iex`, download the `.vsix` from the [latest release](https://github.com/buzzer-re/OMCode/releases/latest) and run `code --install-extension` on it. The same `.vsix` works for machines without internet access. There is no prebuilt omc for Intel Macs, where you have to [build it](https://github.com/buzzer-re/Oh-My-C#installing) first.
 
 ## Getting started
 
 Open a folder and click the `{o}` button in the editor toolbar, or press Ctrl+Alt+I (Cmd+Alt+I on macOS). The chat opens on the right and continues the newest session of that folder; **Resume Session…** in the chat's title bar picks another one.
 
-If omc already works in your terminal, there is nothing else to set up. Otherwise open the Hub (the gauge button at the top of the chat), go to Providers and click Log in. It runs `omc login` in a terminal, where you can sign in with a subscription you already have or paste an API key, and the models show up when it finishes. If omc is not on your `PATH`, point `omcode.omcPath` at the binary.
+If omc already works in your terminal, there is nothing else to set up. Otherwise open the Hub (the gauge button at the top of the chat), go to Providers and click Log in. It runs `omc login` in a terminal, where you can sign in with a subscription you already have or paste an API key, and the models show up when it finishes. OMCode runs the omc on your `PATH`, or `~/.local/bin/omc` if there is none; to use another one, point `omcode.omcPath` at it.
 
 ## Pair Programming
 
@@ -111,7 +97,7 @@ The Hub lists every model omc can use (context window, thinking, image input, pr
 
 | Setting | Default | |
 |---|---|---|
-| `omcode.omcPath` | `omc` | the omc binary (19.2.1 or newer) |
+| `omcode.omcPath` | `omc` | the omc binary (19.9.0 or newer) |
 | `omcode.extraArgs` | `[]` | extra flags for `omc acp` and the TUI hand-off, e.g. `["--model", "opus"]` |
 | `omcode.agentDir` | `""` | passed to omc as `OMC_CODING_AGENT_DIR` |
 | `omcode.autoContinue` | `true` | open the folder's newest session on start |
@@ -140,11 +126,18 @@ make vsix       # dist/omcode-<version>.vsix, packaged without vsce
 make install    # make vsix, then ./install.sh --from dist/omcode-<version>.vsix
 ```
 
-`./install.sh` from a clone builds first. `--from dist` installs the newest `dist/omcode-*.vsix` as it is, `--from FILE.vsix` installs that file and `--from release` downloads the latest release.
+`./install.sh` from a clone builds first, and also sets up omc when it is missing. `--from dist` installs the newest `dist/omcode-*.vsix` as it is, `--from FILE.vsix` installs that file and `--from release` downloads the latest release.
 
 ### Releasing
 
-CI runs the unit tests on Linux, macOS and Windows, and the end-to-end suite on Linux against a pinned omc release (`scripts/ci.sh` does every step, so you can run them locally too). To release, set the version in `package.json`, add a `## <version>` section to `CHANGELOG.md` and push a tag `v<version>`. The release workflow runs CI on the tag, creates the GitHub release with the VSIX and `SHA256SUMS`, and publishes the same file to the VS Code Marketplace and Open VSX when the `VSCE_PAT` and `OVSX_PAT` secrets are set.
+CI runs the unit tests on Linux, macOS and Windows, the installer on Linux and macOS, and the end-to-end suite on Linux against the omc release that `install.sh` pins. `scripts/ci.sh` does every step, so you can run them locally too. Everything it downloads is checked against a hash in this repository.
+
+To release, set the version in `package.json`, add a `## <version>` section to `CHANGELOG.md` and push a tag `v<version>`. The release workflow runs CI on the tag and creates the GitHub release with the VSIX and `SHA256SUMS`. It can publish the same file to two stores:
+
+- VS Code Marketplace: on the [publisher page](https://marketplace.visualstudio.com/manage), add a Trusted Publishing policy for owner `buzzer-re`, repository `OMCode` and workflow `release.yml`, then set the repository variable `PUBLISH_MARKETPLACE` to `true`. There is no token to store.
+- Open VSX: set the secret `OVSX_PAT` to an access token from [open-vsx.org](https://open-vsx.org).
+
+To move to a newer omc, change its version and hashes in `install.sh`, `MIN_OMC_VERSION` in `src/omc/launcher.ts` and the mock model's hash in `scripts/ci.sh`, then run the end-to-end suite.
 
 ## License
 

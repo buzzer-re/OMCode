@@ -85,7 +85,7 @@
         "omcode.omcPath": {
           "type": "string",
           "default": "omc",
-          "description": "Path of the omc binary.",
+          "description": "Path of the omc binary. The default runs the omc on PATH, or ~/.local/bin/omc when there is none.",
           "scope": "machine-overridable"
         },
         "omcode.extraArgs": {
